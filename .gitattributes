@@ -1,0 +1,3 @@
+android/gradlew text eol=lf
+scripts/*.sh text eol=lf
+android/gradle/wrapper/*.jar binary

@@ -1,0 +1,79 @@
+:root[data-lingyu] {
+  --lv-canvas: #f2f2e9; --lv-sidebar: #e3eae1; --lv-surface: #fffdf5; --lv-raised: #eaf0e6;
+  --lv-text: #233b34; --lv-muted: #4c6259; --lv-subtle: #586d64;
+  --lv-border: #c6d3c7; --lv-strong: #a7bbaa; --lv-accent: #285d4d; --lv-fill: #d9e8db;
+  --lv-metal: #98662d; --lv-wash: #e4e9db; --lv-far: #e9ede0;
+  --lv-night-canvas: #141e1a; --lv-night-sidebar: #1b2a25; --lv-night-surface: #222f29; --lv-night-raised: #2c3c34;
+  --lv-night-text: #edf1e6; --lv-night-muted: #b3c5b9; --lv-night-subtle: #a3baae;
+  --lv-night-border: #354b41; --lv-night-strong: #567268; --lv-night-accent: #a8d8bd; --lv-night-fill: #294638;
+  --lv-night-metal: #e0b77e; --lv-night-wash: #242f26; --lv-night-far: #1b2e28;
+  --lv-serif: "Songti SC", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --canvas: var(--lv-canvas); --sidebar: var(--lv-sidebar); --surface: var(--lv-surface); --raised: var(--lv-raised);
+  --text: var(--lv-text); --muted: var(--lv-muted); --subtle: var(--lv-subtle);
+  --border: var(--lv-border); --border-strong: var(--lv-strong); --accent: var(--lv-accent); --accent-fill: var(--lv-fill);
+  --contrast-surface: var(--raised); --selection: var(--accent-fill); --focus-ring: var(--accent);
+  --lingyu-metal: var(--lv-metal); --lingyu-wash: var(--lv-wash); --lingyu-far: var(--lv-far);
+}
+:root[data-lingyu="star"] {
+  --lv-canvas: #edf0f7; --lv-sidebar: #e3e8f4; --lv-surface: #fcfcff; --lv-raised: #e8ecf7;
+  --lv-text: #283650; --lv-muted: #4b5b76; --lv-subtle: #556987;
+  --lv-border: #cad3e8; --lv-strong: #a8b7d3; --lv-accent: #414e93; --lv-fill: #dce3f9;
+  --lv-metal: #5b66a1; --lv-wash: #ede9fb; --lv-far: #dbe7f6;
+  --lv-night-canvas: #131a2c; --lv-night-sidebar: #1b2439; --lv-night-surface: #212c44; --lv-night-raised: #2a3754;
+  --lv-night-text: #edf1fd; --lv-night-muted: #b7c5e1; --lv-night-subtle: #a5b8db;
+  --lv-night-border: #3c4a69; --lv-night-strong: #586b92; --lv-night-accent: #c4cdff; --lv-night-fill: #333f67;
+  --lv-night-metal: #b5baf2; --lv-night-wash: #25243c; --lv-night-far: #1d3650;
+}
+:root[data-lingyu][data-theme="dark"] {
+  --canvas: var(--lv-night-canvas); --sidebar: var(--lv-night-sidebar); --surface: var(--lv-night-surface); --raised: var(--lv-night-raised);
+  --text: var(--lv-night-text); --muted: var(--lv-night-muted); --subtle: var(--lv-night-subtle);
+  --border: var(--lv-night-border); --border-strong: var(--lv-night-strong); --accent: var(--lv-night-accent); --accent-fill: var(--lv-night-fill);
+  --lingyu-metal: var(--lv-night-metal); --lingyu-wash: var(--lv-night-wash); --lingyu-far: var(--lv-night-far);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-lingyu]:not([data-theme="light"]) {
+    --canvas: var(--lv-night-canvas); --sidebar: var(--lv-night-sidebar); --surface: var(--lv-night-surface); --raised: var(--lv-night-raised);
+    --text: var(--lv-night-text); --muted: var(--lv-night-muted); --subtle: var(--lv-night-subtle);
+    --border: var(--lv-night-border); --border-strong: var(--lv-night-strong); --accent: var(--lv-night-accent); --accent-fill: var(--lv-night-fill);
+    --lingyu-metal: var(--lv-night-metal); --lingyu-wash: var(--lv-night-wash); --lingyu-far: var(--lv-night-far);
+  }
+}
+
+[data-lingyu] .workspace-stage {
+  background: radial-gradient(ellipse at 92% 12%, var(--lingyu-far), transparent 50%),
+    radial-gradient(ellipse at 18% 95%, var(--lingyu-wash), transparent 62%), var(--canvas);
+}
+[data-lingyu] .sidebar {
+  background: linear-gradient(162deg, var(--raised), var(--sidebar) 46%);
+  padding-inline: var(--space-4);
+}
+[data-lingyu] .sidebar-brand { margin-block-end: var(--space-3); }
+[data-lingyu] .brand-button,
+[data-lingyu] .stage-title,
+[data-lingyu] .workspace-stage :is(h1, h2, h3) {
+  font-family: var(--lv-serif);
+  letter-spacing: .055em;
+}
+[data-lingyu] .brand-button { font-size: var(--text-heading); }
+[data-lingyu] .brand-icon {
+  color: var(--lingyu-metal); border: 1px solid var(--lingyu-metal); border-radius: var(--r-pill);
+  background: var(--surface); box-shadow: inset 0 0 0 3px var(--accent-fill);
+}
+[data-lingyu] .stage-toolbar { background: var(--surface); border-bottom: 1px solid var(--border); }
+[data-lingyu] :is(.conversation-composer, .project-trigger) { border-color: var(--border-strong); background: var(--surface); }
+[data-lingyu] .conversation-composer { box-shadow: var(--shadow); }
+[data-lingyu] .conversation-markdown { font-family: var(--lv-serif); }
+[data-lingyu] .nav-row[aria-current] { box-shadow: inset 2px 0 var(--lingyu-metal); }
+.lingyu-choice {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); padding: var(--space-1);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-ctrl);
+  margin-block: var(--space-1) var(--space-2);
+}
+.lingyu-choice button {
+  border: 0; border-radius: var(--r-inline); background: transparent;
+  padding: var(--space-2); min-height: 36px; color: var(--muted); cursor: pointer;
+}
+.lingyu-choice button[aria-pressed="true"] { background: var(--accent-fill); color: var(--accent); font-weight: 650; }
+.lingyu-choice button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+
+[data-lingyu] .conversation-view { background: transparent; }

@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Nexus",
+  "version": "0.1.0",
+  "identifier": "app.nexus.desktop",
+  "build": {"frontendDist": "startup"},
+  "app": {"windows": [], "security": {"capabilities": []}},
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Nexus",
+    "icon": ["icons/nexus.png", "icons/nexus.ico"],
+    "windows": {
+      "webviewInstallMode": {"type": "downloadBootstrapper", "silent": true},
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["SimpChinese", "English"],
+        "displayLanguageSelector": true,
+        "installerIcon": "icons/nexus.ico",
+        "uninstallerIcon": "icons/nexus.ico"
+      }
+    }
+  }
+}

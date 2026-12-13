@@ -1,0 +1,69 @@
+plugins {
+    id 'com.android.application'
+}
+
+def validationDevice = providers.gradleProperty('nexusValidationDevice').orNull == 'true'
+
+android {
+    namespace 'org.nexus.agent'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.nexus.agent'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildTypes {
+        debug {
+            if (validationDevice) {
+                applicationIdSuffix '.validation'
+                versionNameSuffix '-validation'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    if (validationDevice) {
+        sourceSets.debug.java.srcDir('src/validation/java')
+        sourceSets.debug.manifest.srcFile('src/validation/AndroidManifest.xml')
+    }
+
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/nexusAssets'))
+}
+
+def stageNexusAssets = tasks.register('stageNexusAssets', Sync) {
+    def root = rootProject.projectDir.parentFile
+    from(new File(root, 'dist/android'))
+    include 'index.html', 'main.js', 'runtime.html', 'service.js', 'host.css', 'builtin/**', 'plugins/**'
+    into(layout.buildDirectory.dir('generated/nexusAssets'))
+    doFirst {
+        ['dist/android/index.html', 'dist/android/main.js', 'dist/android/runtime.html', 'dist/android/service.js', 'dist/android/host.css',
+         'dist/android/builtin/entry.js', 'dist/android/builtin/style.css',
+         'dist/android/plugins/_samples.json'].each {
+            if (!new File(root, it).isFile()) {
+                throw new GradleException("Missing ${it}. Run the Android build script from the repository root.")
+            }
+        }
+        def plugins = new File(root, 'dist/android/plugins')
+        new groovy.json.JsonSlurper().parse(new File(plugins, '_samples.json')).each { id ->
+            if (!new File(plugins, "${id}.json").isFile()) throw new GradleException("Missing sample plugin: ${id}")
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn(stageNexusAssets) }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+}

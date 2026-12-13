@@ -1,0 +1,41 @@
+:root { color-scheme: light dark; }
+html, body { margin: 0; min-height: 100%; }
+.host-notice, .host-failed {
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #e4e4e7;
+  color: #18181b;
+  font: 14px/1.55 system-ui, sans-serif;
+}
+.host-notice {
+  position: fixed;
+  z-index: 100;
+  inset: max(64px, calc(env(safe-area-inset-top) + 52px)) 12px auto auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(480px, calc(100% - 24px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #0002;
+  overflow-wrap: anywhere;
+}
+.host-notice span { flex: 1; }
+.host-notice button, .host-failed button {
+  flex: none;
+  min-height: 36px;
+  padding: 4px 10px;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 1px solid #8886;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.host-failed { margin: 16vh auto; max-width: 440px; padding: 24px; border-radius: 16px; }
+.host-failed span { display: block; margin-bottom: 12px; }
+@media (prefers-color-scheme: dark) {
+  .host-notice, .host-failed { background: #16161a; border-color: #fff2; color: #fafafa; }
+}
+:root[data-theme="light"] :is(.host-notice, .host-failed) { background: #fff; color: #18181b; border-color: #e4e4e7; }
+:root[data-theme="dark"] :is(.host-notice, .host-failed) { background: #16161a; color: #fafafa; border-color: #fff2; }

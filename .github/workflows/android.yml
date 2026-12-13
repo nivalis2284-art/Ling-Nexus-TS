@@ -1,0 +1,52 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'samples/**'
+      - 'scripts/build.mjs'
+      - 'scripts/build-android.*'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'samples/**'
+      - 'scripts/build.mjs'
+      - 'scripts/build-android.*'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/android.yml'
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          node --import tsx --test src/android/bridge.test.ts
+          node scripts/build-android.mjs
+          sh android/gradlew -p android :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nexus-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
