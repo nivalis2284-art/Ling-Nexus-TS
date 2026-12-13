@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -275,6 +276,24 @@ final class NativeBridge implements WebViewCompat.WebMessageListener, AutoClosea
                 try {
                     if (operation.isCancelled()) return;
                     switch (action) {
+                        case "update.download":
+                            send(reply, id, "result", ApkUpdate.download(context, value, operation), generation, operation);
+                            break;
+                        case "update.install":
+                            var apk = ApkUpdate.verified(context, value);
+                            main.post(() -> {
+                                if (closed || generation != documentGeneration || operation.isCancelled()) {
+                                    ApkUpdate.cache.finish(apk);
+                                    return;
+                                }
+                                Consumer<String> complete = error -> {
+                                    ApkUpdate.cache.finish(apk);
+                                    sendAgent(reply, id, error == null ? "result" : "error", error, generation);
+                                };
+                                if (agent == null) complete.accept("后台 Agent 连接不可用");
+                                else activity.installUpdate(apk, agent, complete);
+                            });
+                            break;
                         case "frontend.list":
                             send(reply, id, "result", frontends.list(), generation, operation);
                             break;
@@ -389,7 +408,7 @@ final class NativeBridge implements WebViewCompat.WebMessageListener, AutoClosea
         return switch (action) {
             case "storage.get", "storage.list", "storage.range", "storage.set",
                     "storage.legacy.exists", "storage.close", "storage.remove",
-                    "network.fetch", "network.readWeb" -> true;
+                    "network.fetch", "network.readWeb", "update.download" -> true;
             default -> false;
         };
     }
@@ -403,7 +422,7 @@ final class NativeBridge implements WebViewCompat.WebMessageListener, AutoClosea
         return switch (action) {
             case "activity.agent.call", "activity.agent.events", "storage.export", "storage.restore.select",
                     "storage.restore.commit", "attachment.export", "frontend.list", "frontend.import", "frontend.select",
-                    "frontend.remove" -> true;
+                    "frontend.remove", "update.install" -> true;
             default -> false;
         };
     }

@@ -38,10 +38,23 @@ test('settings navigation and drafts, permission ordering, and work management',
     let mcp={id:'fixture-mcp',transport:'stdio',command:'node',args:['mcp.js'],env:{NODE_ENV:'production',REMOVE_ME:'value'}};
     const listeners=new Set();
     const emit=event=>listeners.forEach(listener=>listener(event));
-    let settingsOpen=true;
+    let settingsOpen=true, updateMode='latest', updateSignal, permissionReply;
     let currentWork='first', archived=[], delaySkills=false, resolveSkills, failRemove=false, removing;
-    const channel={subscribe(callback){listeners.add(callback);return ()=>listeners.delete(callback);},async call(action,input={}){
+    const channel={subscribe(callback){listeners.add(callback);return ()=>listeners.delete(callback);},async call(action,input={},signal){
       calls.push({action,input:structuredClone(input)});
+      if(action==='update.check') {
+        if(updateMode==='offline') throw Error('无法连接 GitHub，请检查网络后重试。');
+        if(updateMode!=='waiting') return {current:'0.1.0',version:'0.2.0',available:updateMode!=='latest',
+          notes:'### 更新说明示例',target:updateMode==='source'?'source':updateMode==='permission'?'android':'windows',page:'https://github.com/nivalis2284-art/Ling-Nexus-TS/releases/tag/v0.2.0'};
+      }
+      if(updateMode==='permission'&&action==='update.download') return {sha256:'a'.repeat(64)};
+      if(updateMode==='permission'&&action==='update.install') {
+        return new Promise((_,reject)=>{permissionReply=()=>reject(Error('未获得安装权限，请允许 Nexus 安装应用后重试。'));});
+      }
+      if(action==='update.download'||action==='update.check') {
+        updateSignal=signal;
+        return new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+      }
       if(action==='skills.list') {
         if(delaySkills) {delaySkills=false;return new Promise(resolve=>{resolveSkills=()=>resolve(structuredClone(skills));});}
         return structuredClone(skills);
@@ -111,6 +124,39 @@ test('settings navigation and drafts, permission ordering, and work management',
       render();await wait(()=>calls.some(call=>call.action==='skills.list'));
       const settings=document.querySelector('#settings'), work=document.querySelector('#work');
       assert(button('服务商与模型',settings).getAttribute('aria-pressed')==='true','initial settings category');
+      const dialog=()=>settings.querySelector('dialog[open][aria-label="检查更新"]');
+      assert(!calls.some(call=>call.action.startsWith('update.')),'unexpected startup update request');
+      await click(button('检查更新',settings));
+      assert(dialog().textContent.includes('当前已是最新版本')&&dialog().textContent.includes('v0.1.0'),'latest version');
+      await click(button('完成',dialog()));
+      updateMode='offline';
+      await click(button('检查更新',settings));
+      assert(dialog().querySelector('[role=alert]').textContent.includes('无法连接 GitHub'),'offline feedback');
+      updateMode='source';
+      await click(button('重新检查',dialog()));
+      assert(dialog().querySelector('a').href.endsWith('/tag/v0.2.0')&&!button('一键下载并更新',dialog()),'source must be read-only');
+      await click(button('完成',dialog()));
+      updateMode='waiting';
+      await click(button('检查更新',settings));
+      await click(button('取消',dialog()));
+      assert(updateSignal.aborted&&!dialog(),'check cancelled');
+      updateMode='new';
+      await click(button('检查更新',settings));
+      assert(dialog().textContent.includes('v0.2.0')&&dialog().textContent.includes('更新说明示例'),'new release');
+      await click(button('一键下载并更新',dialog()));
+      assert(dialog().textContent.includes('正在下载'),'download status');
+      await click(button('取消',dialog()));
+      assert(updateSignal.aborted&&!dialog()&&!calls.some(call=>call.action==='update.install'),'cancelled installation');
+      updateMode='permission';
+      await click(button('检查更新',settings));
+      await click(button('一键下载并更新',dialog()));
+      await wait(()=>permissionReply&&dialog().textContent.includes('准备安装'));
+      permissionReply();
+      await wait(()=>dialog().querySelector('[role=alert]')?.textContent.includes('未获得安装权限'));
+      await click(button('重新检查',dialog()));
+      assert(button('一键下载并更新',dialog()),'permission return must allow another update');
+      await click(button('完成',dialog()));
+      assert(!dialog(),'permission fallback left an unclosable dialog');
       await click(button('权限',settings));
       const tools=[...settings.querySelectorAll('label')].filter(node=>node.querySelector('span')?.textContent==='工具'&&visible(node)).map(node=>node.querySelector('input'));
       assert(tools.length===2,'permission inputs missing');

@@ -1,3 +1,4 @@
+import {linkRow} from './history-links.js';
 import { encodeJson } from '../plugins/json.js';
 import { storagePages } from './entity-storage.js';
 import { nonempty, object, type Input } from './input.js';
@@ -192,7 +193,8 @@ export class PluginData {
     signal.throwIfAborted();
     if (entries.size) {
       const rows = [...entries];
-      await this.store.set(rows);
+      const metadata = rows.map(([key, value]) => linkRow(key, value));
+      await this.store.set([...rows, ...metadata]);
       this.changed(namespace, rows);
     }
     return result;

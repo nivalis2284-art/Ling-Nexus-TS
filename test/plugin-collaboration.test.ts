@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { build } from 'esbuild';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Extensions } from '../src/core/extensions.js';
@@ -15,10 +17,17 @@ const install = (channel: Channel, id: string, manifest: Record<string, unknown>
     source: 'globalThis.nexusPlugin = {' + handlers + '}'}});
 
 test('memory retrieves old Chinese and vector records beyond the QuickJS host-call ceiling and reuses the index', async t => {
+  const entry = 'templates/plugin/examples/memory.ts';
+  if (!existsSync(entry)) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   const root = await mkdtemp(join(tmpdir(), 'nexus-memory-index-'));
   const store = new SqliteStorage(join(root, 'store.db'));
   t.after(async () => {store.close(); await rm(root, {recursive: true, force: true});});
-  const pack = validatePackage(JSON.parse(await readFile('dist/plugins/memory.json', 'utf8')));
+  const [mod, guest] = await Promise.all([
+    build({entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'esm', logLevel: 'silent'}),
+    build({entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'iife', globalName: 'NexusSample', logLevel: 'silent'}),
+  ]);
+  const {manifest} = await import(`data:text/javascript;base64,${Buffer.from(mod.outputFiles[0].contents).toString('base64')}`);
+  const pack = validatePackage({manifest, source: `${guest.outputFiles[0].text}\nglobalThis.nexusPlugin = NexusSample.handlers;`});
   const extensions = new Extensions('android', store, store, {
     embed: async () => [1,0], schedule: async () => null, wake: async () => null,
   });

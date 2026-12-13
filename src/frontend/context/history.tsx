@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import * as React from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import type { HistoryTurn } from '../../core/history.js';
@@ -198,7 +199,7 @@ export function RequestHistory({props, run}: {props: PanelProps; run: RunView}):
     finally { setBusy(false); }
   };
   const clear = async () => {
-    if (!window.confirm('清除该运行的全部模型请求记录？')) return;
+    if (!await confirmAction('清除该运行的全部模型请求记录？')) return;
     setBusy(true); setError('');
     try {
       await props.channel.call('model.requests.clear', {runId: run.id});

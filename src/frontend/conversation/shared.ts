@@ -1,4 +1,40 @@
+import { useLayoutEffect, useState } from 'react';
 import type { Channel, RunView } from '../../core/types.js';
+
+export function usePresence(open: boolean, exitMs = 300): {mounted: boolean; shown: boolean} {
+  const [mounted, setMounted] = useState(open);
+  const [shown, setShown] = useState(open);
+
+  useLayoutEffect(() => {
+    const animate = typeof document !== 'undefined' && Boolean(document.querySelector('.shell'))
+      && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (open) {
+      setMounted(true);
+      if (!animate) {
+        setShown(true);
+        return;
+      }
+      let frame2 = 0;
+      const frame1 = requestAnimationFrame(() => {
+        frame2 = requestAnimationFrame(() => setShown(true));
+      });
+      return () => {
+        cancelAnimationFrame(frame1);
+        cancelAnimationFrame(frame2);
+      };
+    }
+    setShown(false);
+    if (!mounted) return;
+    if (!animate || exitMs <= 0) {
+      setMounted(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted(false), exitMs);
+    return () => clearTimeout(timer);
+  }, [open, exitMs]);
+
+  return {mounted, shown};
+}
 
 export type Notify = (message: string, kind?: 'error' | 'success') => void;
 export type Upload = { name: string; mediaType: string; data: string };
@@ -24,7 +60,7 @@ export const statusLabels: Record<RunView['status'], string> = {
 const toolLabels: Record<string, string> = {
   read: '读取', write: '写入', edit: '修改', apply_patch: '应用补丁',
   shell: '执行命令', glob: '查找文件', grep: '搜索内容', sandbox_code: '运行沙盒代码',
-  web_search: '搜索网页', web_read: '读取网页', skill_read: '读取技能', ask_owner: '向你提问',
+  web_search: '搜索网页', web_read: '读取网页', skill_read: '读取技能', skill_install: '安装技能', plugin_install: '安装插件', ask_owner: '向你提问',
   attachment_read: '读取附件', tool_output: '读取工具原文',
   process_list: '查看进程', process_read: '读取进程输出', process_output: '读取命令日志',
   process_wait: '等待进程', process_stop: '停止进程',

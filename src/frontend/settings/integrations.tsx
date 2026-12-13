@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import {
   useCallback,
   useEffect,
@@ -318,8 +319,8 @@ function McpEditor({
             className="button"
             type="button"
             disabled={busy || disabled}
-            onClick={() => {
-              if (window.confirm(`移除 MCP 服务“${server.id}”？`))
+            onClick={async () => {
+              if (await confirmAction(`移除 MCP 服务“${server.id}”？`))
                 void mutate(async () => {
                   const result = await call("mcp.remove", { id: server.id });
                   if (result.ok) await onSaved("", server.id);
@@ -482,12 +483,13 @@ export function McpSettings(props: PanelProps & { active: boolean }) {
 }
 
 interface Skill {
+  enabled?: boolean;
   id: string;
   name: string;
   description: string;
   when?: string;
   content?: string;
-  source: "personal" | "workspace" | "plugin";
+  source: "builtin" | "personal" | "workspace" | "plugin";
   editable?: boolean;
 }
 interface SkillPage {
@@ -660,8 +662,8 @@ function SkillEditor({
             className="button"
             type="button"
             disabled={busy}
-            onClick={() => {
-              if (window.confirm(`删除个人技能“${skill.name}”？`))
+            onClick={async () => {
+              if (await confirmAction(`删除个人技能“${skill.name}”？`))
                 void call("skills.remove", { name: skill.name }).then(
                   async (result) => {
                     if (result.ok) await onSaved("", skill.id);
@@ -703,7 +705,7 @@ export function Skills(props: PanelProps) {
     const current = ++request.current;
     setLoading(true);
     try {
-      const result = await props.host.channel.call<Skill[]>("skills.list");
+      const result = await props.host.channel.call<Skill[]>("skills.list", {includeDisabled:true});
       if (current === request.current) {
         setSkills(
           result.map((skill) => ({
@@ -742,7 +744,16 @@ export function Skills(props: PanelProps) {
       [editorId]: (value[editorId] ?? 0) + 1,
     }));
   };
-  const names = { personal: "个人", workspace: "工作区", plugin: "插件" };
+  const [changing, setChanging] = useState(false);
+  const toggle = async (skill: Skill) => {
+    setChanging(true);
+    try {
+      await props.host.channel.call('skills.enable', {id: skill.id, enabled: skill.enabled === false});
+      await load();
+    } catch (error) { props.notify(String(error), 'error'); }
+    finally { setChanging(false); }
+  };
+  const names = { builtin: "内置", personal: "个人", workspace: "工作区", plugin: "插件" };
   return (
     <Section title="技能">
       <div>
@@ -762,6 +773,14 @@ export function Skills(props: PanelProps) {
         </p>
       ) : (
         <>
+          {skills.length > 0 && <div className="settings-form">
+            <p className="muted">已启用 {skills.filter(item => item.enabled !== false).length} / {skills.length}</p>
+            {skills.map(skill => <div key={skill.id} className="settings-item settings-row settings-between">
+              <button className="button plain" type="button" onClick={() => setSelected(skill.id)}>{skill.name} · {names[skill.source]}</button>
+              <button type="button" role="switch" className="p2-toggle" aria-checked={skill.enabled !== false}
+                aria-label={'切换技能 ' + skill.name} disabled={changing} onClick={() => void toggle(skill)} />
+            </div>)}
+          </div>}
           <Field label="选择技能">
             <select
               value={selected}

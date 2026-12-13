@@ -1,10 +1,12 @@
+import {confirmAction} from '../confirm.js';
 import { unpackPlugin, pluginZipLimit } from "../../plugins/archive.js";
+import { Dialog } from "../Dialog.js";
 import { PluginCard } from "../PluginCard.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ChevronDown,
   ChevronUp,
-  Download,
+  Upload,
   Plug,
   Search,
   Trash2,
@@ -16,7 +18,7 @@ import type {
   PluginPage,
   RecordField,
 } from "../../plugins/types.js";
-import { Check, Field, SecretField, Section, useAction, type PanelProps } from "./shared.js";
+import { Check, Field, SecretField, useAction, type PanelProps } from "./shared.js";
 
 interface RecordRow {
   id: string;
@@ -28,6 +30,7 @@ interface RecordRow {
   pinned?: boolean;
 }
 interface RecordPage {
+  total?: number;
   records: RecordRow[];
   nextOffset: number | null;
 }
@@ -113,11 +116,13 @@ function RecordInput({field, value, change, disabled}: {
   </Field>;
 }
 
-function Records({
+export function Records({
   props,
   plugin,
   page,
+  count,
 }: {
+  count?: (total: number) => void;
   props: PanelProps;
   plugin: PluginView;
   page: PluginPage;
@@ -149,6 +154,7 @@ function Records({
   const list = async (value: string, offset = 0, selectedFilters = activeFilters) => {
     const result = await invoke<RecordPage>("list", {...selectedFilters, query: value, offset});
     if (result.ok && result.value) {
+      if (!value && typeof result.value.total === "number") count?.(result.value.total);
       setActiveQuery(value);
       setActiveFilters(selectedFilters);
       setRecords((old) =>
@@ -159,6 +165,9 @@ function Records({
       setNext(result.value.nextOffset);
     }
   };
+  useEffect(() => {
+    if (count && enabled) void list('', 0, {});
+  }, [enabled, page.id]);
   const read = async (id: string, cursor = 0) => {
     const result = await invoke<RecordDetail>("read", { id, cursor });
     if (result.ok && result.value) {
@@ -289,8 +298,8 @@ function Records({
                         className="button"
                         type="button"
                         disabled={busy}
-                        onClick={() => {
-                          if (window.confirm(`移出这条${label}？`))
+                        onClick={async () => {
+                          if (await confirmAction(`移出这条${label}？`))
                             void invoke("remove", { id: item.id }).then(
                               async (result) => {
                                 if (result.ok) {
@@ -329,24 +338,27 @@ function Records({
   );
 }
 
-function InstallPlugins({
+export function ImportPlugin({
   props,
+  close,
   onInstalled,
 }: {
   props: PanelProps;
+  close: () => void;
   onInstalled: (id?: string) => void;
 }) {
-  const { busy, call } = useAction(props);
-  const [expanded, setExpanded] = useState(false);
+  const [error, setError] = useState("");
+  const { busy, call } = useAction({ ...props, notify: setError });
   const [source, setSource] = useState("");
   const fileRead = useRef(0);
   const install = async (event: FormEvent) => {
     event.preventDefault();
+    setError("");
     let data: unknown;
     try {
       data = JSON.parse(source);
     } catch {
-      props.notify("插件 JSON 无法解析，请检查文件内容。", "error");
+      setError("插件 JSON 无法解析，请检查文件内容。");
       return;
     }
     const manifest =
@@ -365,7 +377,7 @@ function InstallPlugins({
     );
     const result = await call("plugin.install", { package: data });
     if (result.ok) {
-      setSource("");
+      close();
       onInstalled(id);
       props.notify(
         installed ? "插件已更新，原设置与数据已保留。" : "插件已安装。",
@@ -374,95 +386,76 @@ function InstallPlugins({
     }
   };
   return (
-    <Section title="安装插件">
-      <p className="muted">
-        内置插件可在这里安装或更新，更新会保留现有设置和数据。
-      </p>
-      <div className="settings-inline-actions">
-        {props.state.samples.map((sample) => {
-          const installed = props.state.plugins.some(
-            (plugin) => plugin.manifest.id === sample.id,
-          );
-          return (
-            <button
-              className="button"
-              type="button"
-              key={sample.id}
-              disabled={busy}
-              onClick={() =>
-                void call("plugin.install", { sampleId: sample.id }).then(
-                  (result) => {
-                    if (result.ok) {
-                      onInstalled(sample.id);
-                      props.notify(
-                        `${sample.name}已${installed ? "更新，原设置与数据已保留" : "安装"}。`,
-                        "success",
-                      );
-                    }
-                  },
-                )
-              }
-            >
-              <Download size={16} />
-              {installed ? "更新" : "安装"}
-              {sample.name}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        className="settings-disclosure"
-        type="button"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
+    <Dialog title="导入插件" close={busy ? undefined : close}>
+      <form
+        className="settings-form"
+        onSubmit={(event) => void install(event)}
       >
-        {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}从 JSON 或 ZIP 文件安装，也可粘贴 JSON
-      </button>
-      {expanded && (
-        <form
-          className="settings-form"
-          onSubmit={(event) => void install(event)}
-        >
-          <Field label="插件文件" hint="支持 JSON 或 ZIP，解包后可审阅下方 JSON。">
-            <input
-              type="file"
-              accept=".json,.zip,application/json,application/zip"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                const ticket = ++fileRead.current;
-                setSource("");
-                if (/\.zip$/i.test(file.name) && file.size > pluginZipLimit) {
-                  props.notify("插件 ZIP 超过 4 MiB", "error");
-                  return;
-                }
-                const loading = /\.zip$/i.test(file.name)
-                  ? file.arrayBuffer().then(data => JSON.stringify(unpackPlugin(new Uint8Array(data))))
-                  : file.text();
-                void loading.then(value => {
-                  if (ticket === fileRead.current) setSource(value);
-                }).catch(error => {
-                  if (ticket === fileRead.current) props.notify(String(error), "error");
-                });
-              }}
-            />
-          </Field>
-          <Field label="插件 JSON">
-            <textarea
-              rows={5}
-              value={source}
-              onChange={(event) => { fileRead.current++; setSource(event.target.value); }}
-            />
-          </Field>
-          <div className="actions">
-            <button className="button primary" type="submit" disabled={busy || !source.trim()}>
-              安装 JSON 插件
-            </button>
-          </div>
-        </form>
-      )}
-    </Section>
+        <Field label="插件文件" hint="选择 .json 或 .zip 文件，或直接粘贴 JSON。请先审阅内容，同 ID 的插件将更新并保留设置与数据。">
+          <input
+            type="file"
+            disabled={busy}
+            accept=".json,.zip,application/json,application/zip"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              setError("");
+              const ticket = ++fileRead.current;
+              setSource("");
+              if (/\.zip$/i.test(file.name) && file.size > pluginZipLimit) {
+                setError("插件 ZIP 超过 4 MiB");
+                return;
+              }
+              const loading = /\.zip$/i.test(file.name)
+                ? file.arrayBuffer().then(data => JSON.stringify(unpackPlugin(new Uint8Array(data))))
+                : file.text();
+              void loading.then(value => {
+                if (ticket === fileRead.current) setSource(value);
+              }).catch(error => {
+                if (ticket === fileRead.current) setError(String(error));
+              });
+            }}
+          />
+        </Field>
+        <Review source={source}/>
+        <Field label="插件 JSON">
+          <textarea
+            rows={8}
+            disabled={busy}
+            value={source}
+            onChange={(event) => { fileRead.current++; setError(""); setSource(event.target.value); }}
+          />
+        </Field>
+        {error && <p className="settings-wrap" role="alert">{error}</p>}
+        <div className="actions">
+          <button className="button primary" type="submit" disabled={busy || !source.trim()}>
+            确认安装或更新
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
+}
+
+function Review({source}: {source: string}) {
+  if (!source.trim()) return null;
+  try {
+    const {manifest: m} = JSON.parse(source);
+    if (!m || typeof m.name !== 'string') return <p role="alert">请提供完整插件清单。</p>;
+    const list = (values: unknown) => Array.isArray(values) ? values.filter(x => typeof x === 'string') : [];
+    const capabilities = [...list(m.capabilities), ...list(m.optionalCapabilities)];
+    return <section className="settings-inset settings-form" aria-label="安装权限审核">
+      <strong>{m.name} · {String(m.version ?? '')}</strong>
+      <h3>安装权限审核</h3>
+      {capabilities.length ? capabilities.map(name => <p key={name}>{extensionLabel(capabilityNames,name)} · <code>{name}</code>
+        {list(m.optionalCapabilities).includes(name) && '（可选）'}</p>) : <p>未声明宿主能力</p>}
+      {capabilities.some(c => ['web.read','net.fetch'].includes(c)) &&
+        <p>网络范围　{m.networkDomains == null ? '未限定域名' : list(m.networkDomains).join('、') || '禁止访问'}</p>}
+      <p>可替换的功能　{Object.keys(m.slots ?? {}).join('、') || '无'}</p>
+      <p>运行钩子　{Object.keys(m.hooks ?? {}).join('、') || '无'}</p>
+      <p>请核对来源和清单。同 ID 更新会保留已有设置与数据。</p>
+    </section>;
+  } catch { return <p className="muted">等待完整的插件 JSON。</p>; }
 }
 
 function initialValues(plugin: PluginView): Record<string, unknown> {
@@ -487,7 +480,7 @@ function initialValues(plugin: PluginView): Record<string, unknown> {
   return values;
 }
 
-function PluginSettings({
+export function PluginSettings({
   props,
   plugin,
   page,
@@ -553,7 +546,7 @@ function PluginSettings({
     }
   };
   if (!shown.length && !canWake)
-    return page?.records ? null : <p className="muted">此插件无需设置。</p>;
+    return page?.records || slotNames(plugin).length ? null : <p className="muted">此插件无需设置。</p>;
   return (
     <form className="settings-form" onSubmit={(event) => void save(event)}>
       <div className="fields">
@@ -667,7 +660,6 @@ function PluginUsage({
   const tools = plugin.manifest.tools ?? [];
   const hooks = Object.keys(plugin.manifest.hooks ?? {}) as PluginHook[];
   const prompts = Object.keys(plugin.manifest.prompts ?? {});
-  const slots = Object.keys(plugin.manifest.slots ?? {});
   const middleware = (plugin.manifest.middleware ?? []).map(item => item.name);
   const domains = plugin.manifest.networkDomains;
   const subscriptions = Object.keys(plugin.manifest.subscriptions ?? {});
@@ -678,7 +670,7 @@ function PluginUsage({
     ...plugin.manifest.capabilities?.map(name => extensionLabel(capabilityNames, name)) ?? [],
     ...plugin.manifest.optionalCapabilities?.filter(name => !plugin.manifest.capabilities?.includes(name)).map(name => `${extensionLabel(capabilityNames, name)}（可选）`) ?? [],
   ];
-  if (!tools.length && !hooks.length && !prompts.length && !slots.length && !middleware.length && !capabilities.length
+  if (!tools.length && !hooks.length && !prompts.length && !middleware.length && !capabilities.length
       && !subscriptions.length && !services.length && !domains)
     return null;
   return (
@@ -797,9 +789,6 @@ function PluginUsage({
                 ))}
             </>
           )}
-          {slots.length > 0 && (
-            <div><h4>策略插槽</h4><p>{slots.join("、")}</p></div>
-          )}
           {middleware.length > 0 && (
             <div><h4>中间件</h4><p>{middleware.join("、")}</p></div>
           )}
@@ -822,11 +811,21 @@ function PluginUsage({
   );
 }
 
-function PluginDetail({
+function slotNames(plugin: PluginView) {
+  return Object.keys(plugin.manifest.slots ?? {});
+}
+
+export function PluginType({ plugin }: { plugin: PluginView }) {
+  return <span className="badge">{slotNames(plugin).length ? "替换系统功能" : "拓展功能"}</span>;
+}
+
+export function PluginDetail({
   props,
   plugin,
   onUninstalled,
+  overviewOnly,
 }: {
+  overviewOnly?: boolean;
   props: PanelProps;
   plugin: PluginView;
   onUninstalled: () => void;
@@ -836,13 +835,17 @@ function PluginDetail({
   const [pageId, setPageId] = useState("");
   const [uninstall, setUninstall] = useState(false);
   const [removeData, setRemoveData] = useState(false);
+  const replacements = slotNames(plugin);
   const pages = plugin.manifest.pages ?? [];
   const page = pages.find((item) => item.id === pageId);
   return (
     <section className="card settings-section">
       <div className="settings-row settings-between">
         <div>
-          <h2>{plugin.manifest.name}</h2>
+          <div className="settings-row">
+            <h2 className="settings-wrap">{plugin.manifest.name}</h2>
+            <PluginType plugin={plugin} />
+          </div>
           <p className="muted">
             {plugin.manifest.id} · {plugin.manifest.version}
           </p>
@@ -865,6 +868,49 @@ function PluginDetail({
       {pages.length === 1 && pages[0].description && !page && (
         <p className="muted">{pages[0].description}</p>
       )}
+      {replacements.length > 0 && plugin.available && (
+        <p className="muted">
+          {plugin.enabled
+            ? "切换从下次调用起生效。停用或卸载后恢复系统默认，执行失败时本次调用使用系统默认。"
+            : "请先启用此插件再切换。"}
+        </p>
+      )}
+      {replacements.map((name) => {
+        const slot = props.state.slots?.find((item) => item.name === name);
+        const active = slot?.pluginId === plugin.manifest.id;
+        const current = slot?.candidates.find((item) => item.id === slot.pluginId);
+        const eligible = slot?.candidates.some((item) => item.id === plugin.manifest.id);
+        const label = slot?.label ?? name;
+        return (
+          <div className="settings-inset settings-form settings-wrap" key={name} role="group" aria-label={label}>
+            <div className="settings-row settings-between">
+              <h3>{label}</h3>
+              {slot && (
+                <span role="status">
+                  {active ? "已由此插件接管" : slot.pluginId
+                    ? <>当前由其他插件接管（{current?.name ?? slot.pluginId}）</>
+                    : "系统默认"}
+                </span>
+              )}
+            </div>
+            {!slot && <p className="muted">当前宿主不支持此系统功能。</p>}
+            {slot && plugin.available && plugin.enabled && !eligible && (
+              <p className="muted">此插件暂不可接管该功能。</p>
+            )}
+            {active && name === "model.protocol" && <p className="muted">在提供商设置中选择插件协议并填写完整生成地址。</p>}
+            <div className="settings-row">
+              <button
+                className="button"
+                type="button"
+                disabled={busy || !plugin.available || !plugin.enabled || !eligible}
+                onClick={() => void call("slot.bind", { name, pluginId: active ? null : plugin.manifest.id })}
+              >
+                {active ? "恢复系统默认" : "接管此系统功能"}
+              </button>
+            </div>
+          </div>
+        );
+      })}
       <PluginUsage props={props} plugin={plugin} />
       {plugin.manifest.commands?.map(command =>
         <p key={command.name}><strong>/{command.name}</strong>　{command.description}</p>)}
@@ -886,13 +932,14 @@ function PluginDetail({
             <p>{risk}仅在信任来源并核对配置后启用。</p>
             <button type="button" className="button" disabled={busy || !plugin.enabled || !plugin.available}
               onClick={async () => {
-                if (!window.confirm(risk + "\n" + reviewed + "\n确认导入并启用？")) return;
+                if (!await confirmAction(risk + "\n" + reviewed + "\n确认导入并启用？")) return;
                 const result = await call("mcp.import", {pluginId: plugin.manifest.id, id: server.id, reviewed, confirmed: true});
                 if (result.ok) props.notify("已导入，可在 MCP 设置中管理。", "success");
               }}>导入并启用 MCP</button>
           </> : <p className="muted">仅桌面端可用。</p>}
         </div>;
       })}
+      {!overviewOnly && <>
       {pages.length > 0 && (
         <div className="settings-tabs" aria-label="插件页面">
           <button
@@ -930,6 +977,7 @@ function PluginDetail({
           </div>
         ))}
       <PluginSettings props={props} plugin={plugin} page={page} />
+      </>}
       <button
         className="settings-disclosure"
         type="button"
@@ -949,9 +997,9 @@ function PluginDetail({
               className="button"
               type="button"
               disabled={busy}
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  window.confirm(
+                  await confirmAction(
                     `卸载“${plugin.manifest.name}”？此操作会${removeData ? "删除" : "保留"}插件存储数据。`,
                   )
                 )
@@ -973,41 +1021,8 @@ function PluginDetail({
   );
 }
 
-function SystemSlots(props: PanelProps) {
-  const {busy, call} = useAction(props);
-  if (!props.state.slots?.length) return null;
-  return (
-    <Section title="系统机制接管" description="选择后从下次调用起生效。插件停用、卸载或执行失败时，系统会使用内置实现。">
-      {props.state.slots.map(slot => (
-        <div className="settings-form" key={slot.name}>
-          <h3>{slot.label}</h3>
-          <div className="settings-tabs" role="group" aria-label={slot.label}>
-            {[{id: null, name: "系统默认"}, ...slot.candidates].map(candidate => (
-              <button
-                key={candidate.id ?? ""}
-                type="button"
-                className="button"
-                aria-pressed={slot.pluginId === candidate.id}
-                disabled={busy}
-                onClick={() => {
-                  if (slot.pluginId !== candidate.id) {
-                    void call("slot.bind", {name: slot.name, pluginId: candidate.id});
-                  }
-                }}
-              >
-                {candidate.name}
-              </button>
-            ))}
-          </div>
-          {slot.name === "model.protocol" && slot.pluginId && <p className="muted">在提供商设置中选择插件协议并填写完整生成地址。</p>}
-          {!slot.candidates.length && <p className="muted">安装并启用提供此机制的插件后，可在这里切换。</p>}
-        </div>
-      ))}
-    </Section>
-  );
-}
-
 export function Plugins(props: PanelProps) {
+  const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState(
     props.state.plugins[0]?.manifest.id ?? "",
   );
@@ -1015,24 +1030,33 @@ export function Plugins(props: PanelProps) {
     props.state.plugins.find((plugin) => plugin.manifest.id === selected) ??
     props.state.plugins[0];
   return (
-    <div className="settings-stack">
-      <SystemSlots {...props} />
-      <div className="settings-plugin-layout">
-        <Section title="已安装">
-          {props.state.plugins.length ? (
-            props.state.plugins.map((plugin) => (
-              <button
-                type="button"
-                className="settings-plugin-item"
-                aria-pressed={
-                  selectedPlugin?.manifest.id === plugin.manifest.id
-                }
-                key={plugin.manifest.id}
-                onClick={() => setSelected(plugin.manifest.id)}
-              >
-                <Plug size={18} />
-                <span>
-                  <strong>{plugin.manifest.name}</strong>
+    <div className="settings-plugin-layout">
+      <section className="card settings-section">
+        <header className="settings-row settings-between">
+          <h2>已安装</h2>
+          <button className="button small" type="button" aria-haspopup="dialog" onClick={() => setImporting(true)}>
+            <Upload size={16} />导入插件
+          </button>
+        </header>
+        {importing && (
+          <ImportPlugin props={props} close={() => setImporting(false)} onInstalled={(id) => setSelected(id ?? "")} />
+        )}
+        {props.state.plugins.length ? (
+          props.state.plugins.map((plugin) => (
+            <button
+              type="button"
+              className="settings-plugin-item"
+              aria-pressed={
+                selectedPlugin?.manifest.id === plugin.manifest.id
+              }
+              key={plugin.manifest.id}
+              onClick={() => setSelected(plugin.manifest.id)}
+            >
+              <Plug size={18} />
+              <span>
+                <strong>{plugin.manifest.name}</strong>
+                <span className="settings-row">
+                  <PluginType plugin={plugin} />
                   <small className="muted">
                     {plugin.available
                       ? plugin.enabled
@@ -1041,34 +1065,30 @@ export function Plugins(props: PanelProps) {
                       : "当前设备不可用"}
                   </small>
                 </span>
-              </button>
-            ))
-          ) : (
-            <p className="muted">还没有安装插件。</p>
-          )}
-        </Section>
-        {props.state.plugins.map((plugin) => (
-          <div
-            key={plugin.manifest.id}
-            hidden={selectedPlugin?.manifest.id !== plugin.manifest.id}
-          >
-            <PluginDetail
-              props={props}
-              plugin={plugin}
-              onUninstalled={() => setSelected("")}
-            />
-          </div>
-        ))}
-        {!selectedPlugin && (
-          <section className="card settings-section">
-            <p className="muted">选择插件查看设置。</p>
-          </section>
+              </span>
+            </button>
+          ))
+        ) : (
+          <p className="muted">还没有安装插件。</p>
         )}
-      </div>
-      <InstallPlugins
-        props={props}
-        onInstalled={(id) => setSelected(id ?? "")}
-      />
+      </section>
+      {props.state.plugins.map((plugin) => (
+        <div
+          key={plugin.manifest.id}
+          hidden={selectedPlugin?.manifest.id !== plugin.manifest.id}
+        >
+          <PluginDetail
+            props={props}
+            plugin={plugin}
+            onUninstalled={() => setSelected("")}
+          />
+        </div>
+      ))}
+      {!selectedPlugin && (
+        <section className="card settings-section">
+          <p className="muted">选择插件查看设置。</p>
+        </section>
+      )}
     </div>
   );
 }

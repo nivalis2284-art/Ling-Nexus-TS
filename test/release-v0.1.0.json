@@ -1,0 +1,21 @@
+{
+  "tag_name": "v0.1.0",
+  "body": "Ling Nexus 首个公开发布版本。Windows、Linux 与 Android 共用同一套 TypeScript 核心和跨端插件生态，数据全部保存在本地设备。\n\n### 下载说明\n\n- **Windows 用户**：下载 `Nexus_0.1.0_x64-setup.exe` 双击安装即可使用，无需预装 Node.js。\n- **Android 用户**：下载 `app-debug.apk` 在手机上直接安装即可独立运行（要求 Android 8.0+）。\n- **开发插件或前端皮肤**：下载 `nexus-sdk.zip` 解压即用，内含插件与前端起步脚手架、开发指南和官方插件源码示例。\n\n### 本版亮点\n\n- 本地多「个体」隔离与 JSONL 事务级备份恢复（可选是否包含凭据）。\n- 开放式插件系统：支持导入 `.json` / `.zip` 插件包、内置 4 款跨端插件（记忆与成长、交接摘要、定时跟进与提醒、多引擎网页研究）、`/` 快捷指令与卡片、域名白名单联网、跨插件协作以及桌面 MCP 配套模板确认导入。\n- 支持在「插件 → 系统机制接管」中用插件替换上下文压缩、模型路由、上下文装配、长结果整理、权限评估、模型协议与附件解码等核心功能，出错自动回退系统默认。\n\n### 文件校验（SHA-256）\n\n| 文件 | 说明 | 大小（字节） | SHA-256 |\n| --- | --- | ---: | --- |\n| `Nexus_0.1.0_x64-setup.exe` | Windows x64 安装程序 | 44,961,778 | `1c3c109d22948473f64773dfb6cd047fb623d99f2dc565360b13236a3a20c440` |\n| `app-debug.apk` | Android 独立安装包（Android 8.0+） | 2,703,780 | `ed1786ac9ae2d306753004efd9e6b1a93321dcdc2cf3faa0034bb1637c9c8f82` |\n| `nexus-sdk.zip` | 插件与前端皮肤开发包（SDK + 指南 + 示例） | 50,852 | `c3d4f2a04242785c66d138103f0ef439e1ceb12c3e0aec31822a840b1b2cf295` |\n",
+  "assets": [
+    {
+      "name": "app-debug.apk",
+      "digest": "sha256:ed1786ac9ae2d306753004efd9e6b1a93321dcdc2cf3faa0034bb1637c9c8f82",
+      "browser_download_url": "https://github.com/nivalis2284-art/Ling-Nexus-TS/releases/download/v0.1.0/app-debug.apk"
+    },
+    {
+      "name": "nexus-sdk.zip",
+      "digest": "sha256:c3d4f2a04242785c66d138103f0ef439e1ceb12c3e0aec31822a840b1b2cf295",
+      "browser_download_url": "https://github.com/nivalis2284-art/Ling-Nexus-TS/releases/download/v0.1.0/nexus-sdk.zip"
+    },
+    {
+      "name": "Nexus_0.1.0_x64-setup.exe",
+      "digest": "sha256:1c3c109d22948473f64773dfb6cd047fb623d99f2dc565360b13236a3a20c440",
+      "browser_download_url": "https://github.com/nivalis2284-art/Ling-Nexus-TS/releases/download/v0.1.0/Nexus_0.1.0_x64-setup.exe"
+    }
+  ]
+}

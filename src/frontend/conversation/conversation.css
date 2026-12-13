@@ -31,7 +31,7 @@
 .conversation-attachment button[aria-pressed='true'] { color: var(--accent); }
 .conversation-thinking { margin: var(--space-2) 0; color: var(--muted); }
 .conversation-thinking button, .conversation-secondary, .conversation-tool-toggle { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--r-ctrl, 12px); color: var(--muted); background: var(--surface); text-align: left; }
-.conversation-thinking > div { padding: var(--space-2) var(--space-3); border-radius: var(--r-inner); background: var(--contrast-surface, var(--raised)); white-space: pre-wrap; overflow-wrap: anywhere; }
+.conversation-thinking .accordion-inner > div { padding: var(--space-2) var(--space-3); border-radius: var(--r-inner); background: var(--contrast-surface, var(--raised)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .conversation-thinking-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: conversation-pulse 1.5s ease-in-out infinite; }
 @keyframes conversation-pulse { 50% { opacity: .35; } }
 .conversation-timeline { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
@@ -71,7 +71,7 @@
 .conversation-composer.is-dragging { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .conversation-composer > textarea { display: block; width: 100%; min-height: 48px; max-height: 192px; padding: var(--space-2); overflow-y: auto; resize: none; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: var(--text-body, 16px); line-height: 1.6; }
 .conversation-composer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
-.conversation-delivery { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.conversation-delivery { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-1); max-width: 100%; }
 .conversation-remember-scope { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .conversation-remember-scope code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .conversation-grow { flex: 1; }

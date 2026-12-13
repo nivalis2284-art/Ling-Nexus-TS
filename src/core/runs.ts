@@ -1,5 +1,6 @@
 import { GatewayError, type Message, type ModelProfile, type TokenUsage, type ToolDefinition } from '../model/index.js';
 import type { LoopPolicies } from './policies.js';
+import type {HistoryChange} from './history-links.js';
 import type { ModelRequestMeta } from './model-history.js';
 import type { PluginHook } from '../plugins/index.js';
 import { assemble, assertGenerationInput, clipTools, estimate, estimateSegments, previewAssembly, type Assembly, type CompactionTask, type Checkpoint } from './context.js';
@@ -42,7 +43,7 @@ interface Session {
 }
 
 type ModelInput = Parameters<import('../model/index.js').ModelGateway['generate']>[2];
-type HookInput = {runId: string; scope: Scope; workspace: string; source?: Source; text: string; messages: unknown[]; directories?: string[]};
+type HookInput = {historyRange?: {start: number; end: number; compressedThrough: number}; runId: string; scope: Scope; workspace: string; source?: Source; text: string; messages: unknown[]; directories?: string[]};
 type PermissionTarget = Awaited<ReturnType<NonNullable<RunServices['permissionTarget']>>>;
 const terminal = new Set<Status>(['idle', 'done', 'cancelled', 'failed']);
 const childCanReport = (state: RunState) => ['paused', 'cancelled', 'failed', 'done'].includes(state.status);
@@ -106,6 +107,7 @@ export interface RunServices {
   profile(id?: string): ModelProfile;
   generate(profile: ModelProfile, input: ModelInput, meta: Omit<ModelRequestMeta, 'model' | 'protocol'>): Promise<Extract<Message, {role: 'assistant'}>>;
   prompt(payload: HookInput, tools: Tool[], signal: AbortSignal, preview?: boolean): Promise<{static: string[]; dynamic: string[]}>;
+  editHistory?(change: HistoryChange, commit: (extra: [string, string | null][]) => Promise<void>): Promise<void>;
   hook(name: PluginHook, payload: HookInput & Record<string, unknown>, signal: AbortSignal): Promise<void>;
   change(type: ChannelEvent['type'], runId?: string, text?: string): void;
   stopProcesses?(runId: string): Promise<void>;
@@ -358,8 +360,11 @@ export class Runs {
       Object.assign(fields, {status: 'queued', waitingFor: undefined, error: undefined});
       if (run.state.turnStart === undefined) fields.steps = 0;
     }
-    await this.commit(run, fields, pending ? this.completeBatch(pending, '收到新的所有者输入，此操作已中断。') : [],
-      [...extra, ...files.flatMap(attachmentRows), ...this.clearUndo(run)]);
+    const write = (rows: [string, string | null][]) => this.commit(run, fields, pending ? this.completeBatch(pending, '收到新的所有者输入，此操作已中断。') : [],
+      [...extra, ...files.flatMap(attachmentRows), ...this.clearUndo(run), ...rows]);
+    if (run.state.undo && id === 'main' && this.services.editHistory) {
+      await this.services.editHistory({discard: true, cuts: []}, write);
+    } else await write([]);
   }
 
   async removeQueued(id: string, queuedId: string): Promise<void> {
@@ -706,9 +711,12 @@ export class Runs {
     const run = this.editable(version);
     const batch = run.state.batch;
     const tail = batch ? this.completeBatch(batch, '历史已编辑，操作已中断。') : [];
-    return new HistoryEditor(this.store, run, (fields, history, extra, from) => this.commit(run, {
+    return new HistoryEditor(this.store, run, (fields, history, extra, from, change) => {
+      const write = (rows: [string, string | null][]) => this.commit(run, {
       ...fields, ...('turnStart' in fields ? {turnId: undefined} : {}), ...(batch ? {batch: undefined, waitingFor: undefined} : {}),
-    }, history, extra, from), assertGenerationInput, tail);
+      }, history, [...extra, ...rows], from);
+      return this.services.editHistory ? this.services.editHistory(change, write) : write([]);
+    }, assertGenerationInput, tail);
   }
 
   async editMessage(index: number, version: number, resend?: {text: string; source: Source}): Promise<void> {
@@ -848,6 +856,7 @@ export class Runs {
       return {role: message.role, text, content: text, source: message.source};
     });
     return {runId: run.state.id, scope: run.state.scope, workspace: run.state.workspace, source: request?.source,
+      historyRange: {start: from, end, compressedThrough: run.state.checkpoint?.through ?? 0},
       text: request?.role === 'user' || request?.role === 'event' ? request.text.slice(0, 8_000) : '', messages, directories: run.state.directories};
   }
 

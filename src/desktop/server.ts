@@ -14,6 +14,7 @@ import { EntityHost } from '../core/entities.js';
 import { Nexus } from '../core/nexus.js';
 import { RequestError, errorText, object, nonempty } from '../core/input.js';
 import type { Channel } from '../core/types.js';
+import { desktopUpdates } from './updates.js';
 import { listenWeb } from './listen.js';
 import { McpSettings } from './mcp-settings.js';
 import { nativeShell } from './native-shell.js';
@@ -29,6 +30,7 @@ const cookie = 'nexus_session';
 const bodyLimit = 72 * 1024 * 1024;
 const dist = fileURLToPath(new URL('.', import.meta.url));
 const staticFiles = new Map([
+  ['/k1.svg', ['k1.svg', 'image/svg+xml']],
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/main.js', ['main.js', 'text/javascript; charset=utf-8']],
   ['/host.css', ['host.css', 'text/css; charset=utf-8']],
@@ -254,7 +256,7 @@ async function main(shell?: ReturnType<typeof nativeShell>): Promise<void> {
       try { await processes.recover(); }
       catch (error) { close(); throw error; }
       const nexus = new Nexus({
-        platform: 'desktop', store, shared, secrets, entity, samples, readWeb,
+        platform: 'desktop', store, shared, secrets, entity, samples, autoInstallSamples: true, readWeb,
         workspace: starting && values.workspace ? workspace : undefined, defaultWorkspace: workspace,
         desktop: {
           workspace: canonicalWorkspace, writeKey: resolveWorkspaceWriteKey, tools: dir => desktop.getTools(dir, processes),
@@ -282,7 +284,7 @@ async function main(shell?: ReturnType<typeof nativeShell>): Promise<void> {
           },
         },
       });
-      return {store, nexus, async close() {
+      return {store, nexus, hasRunningProcesses: () => processes.hasRunning(), async close() {
         try { await processes.close(); }
         finally { close(); }
       }};
@@ -302,7 +304,7 @@ async function main(shell?: ReturnType<typeof nativeShell>): Promise<void> {
   const server = createServer();
   const listening = await listenWeb(server, host, port);
   const bound = `${host}:${listening.port}`;
-  const webRoute = route(channel, bound, token, frontends);
+  const webRoute = route(desktopUpdates(channel, entities, shell), bound, token, frontends);
   const apiRoute = route(api, bound, token, frontends);
   server.on('request', (request, response) => {
     void (request.headers.authorization ? apiRoute : webRoute)(request, response);

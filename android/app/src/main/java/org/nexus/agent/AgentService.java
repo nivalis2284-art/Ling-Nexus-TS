@@ -71,6 +71,7 @@ public final class AgentService extends Service {
     private int foregroundStartId;
     private int pendingForegroundCalls;
     private boolean restoring;
+    private boolean updating;
     private boolean candidateRestore;
     private boolean confirmingRestore;
     private boolean destroyed;
@@ -115,6 +116,35 @@ public final class AgentService extends Service {
                 admission.dispatch();
             }
             return admission::detach;
+        }
+
+        void prepareUpdate(Consumer<String> ready) {
+            if (updating || restoring || pendingForegroundCalls > 0 || dispatch == null) {
+                ready.accept("后台服务正忙，请先暂停任务或稍后再试。");
+                return;
+            }
+            updating = true;
+            call("agent.shutdown", packet("purpose", "update"), result -> {
+                if (result.has("error")) {
+                    updating = false;
+                    ready.accept(result.optString("error"));
+                    return;
+                }
+                failWaiting(packet("error", "正在更新应用"));
+                closeRuntime(true);
+                runtimeTransition.whenComplete((unused, error) -> main.post(() -> {
+                    if (destroyed || error != null) {
+                        resumeAfterUpdate();
+                        ready.accept("无法正常关闭后台服务，已取消更新。");
+                    } else ready.accept(null);
+                }));
+            });
+        }
+
+        void resumeAfterUpdate() {
+            if (!updating) return;
+            updating = false;
+            if (!destroyed) openWhenReady();
         }
 
         void restore(Uri source, BooleanSupplier cancelled, boolean allowUnverified, Consumer<JSONObject> reply) {
@@ -518,6 +548,10 @@ public final class AgentService extends Service {
     }
 
     private Runnable call(String action, JSONObject input, Consumer<JSONObject> callback) {
+        if (updating && !"agent.shutdown".equals(action)) {
+            callback.accept(packet("error", "正在更新应用"));
+            return () -> {};
+        }
         if (restoring && !"agent.shutdown".equals(action)) {
             callback.accept(packet("error", "正在恢复本地备份，请稍候"));
             return () -> {};
@@ -553,8 +587,8 @@ public final class AgentService extends Service {
     }
 
     private void restore(Uri source, String id, BooleanSupplier cancelled, boolean allowUnverified, Consumer<JSONObject> reply) {
-        if (restoring) {
-            reply.accept(packet("error", "正在恢复本地备份，请稍候"));
+        if (updating || restoring) {
+            reply.accept(packet("error", "正在更新或恢复本地备份，请稍候"));
             return;
         }
         if (startupError == null && (pendingForegroundCalls > 0 || (currentStatus != null && currentStatus.optBoolean("active")))) {

@@ -42,6 +42,10 @@ public final class MainActivity extends Activity {
     private static final int IMPORT_FRONTEND = 403;
     private static final int RESTORE_STATE = 404;
     private static final int NOTIFY = 405;
+    private static final int INSTALL_PERMISSION = 406;
+    private static final int INSTALL_UPDATE = 407;
+    private final InstallPermission permission = new InstallPermission();
+    private java.util.function.Consumer<String> installResult;
     private static final String CSP = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; "
             + "style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; "
             + "connect-src 'self'; worker-src 'self'; frame-src 'none'; "
@@ -75,6 +79,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        ApkUpdate.cache.clearOld(ApkUpdate.directory(this));
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             android.widget.TextView error = new android.widget.TextView(this);
             error.setText("请更新 Android System WebView 后重新打开 Nexus。");
@@ -213,6 +218,19 @@ public final class MainActivity extends Activity {
         webView.loadUrl(INDEX + (getIntent().getIntExtra("rendererFailures", 0) > 0 ? "?safe=1" : ""));
     }
 
+    @Override public void onBackPressed() {
+        WebView current = webView;
+        if (current == null) {
+            super.onBackPressed();
+            return;
+        }
+        current.evaluateJavascript("typeof window.lingNexusBack === 'function' && window.lingNexusBack() === true", handled -> {
+            if (webView == current && !isFinishing() && !isDestroyed() && !"true".equals(handled)) {
+                super.onBackPressed();
+            }
+        });
+    }
+
     private static boolean isIndex(Uri url) {
         if (!"https".equals(url.getScheme())
                 || !"appassets.androidplatform.net".equalsIgnoreCase(url.getEncodedAuthority())
@@ -226,8 +244,26 @@ public final class MainActivity extends Activity {
         return true;
     }
 
+    private void completePermission() {
+        if (isFinishing() || isDestroyed()) permission.finish("已取消安装。");
+        else permission.returned(() -> getPackageManager().canRequestPackageInstalls());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        completePermission();
+    }
+
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == INSTALL_PERMISSION) {
+            completePermission();
+            return;
+        }
+        if (requestCode == INSTALL_UPDATE && installResult != null) {
+            installResult.accept(resultCode == RESULT_OK ? null : "系统未完成安装，已恢复当前版本。");
+            return;
+        }
         if (requestCode == CREATE_EXPORT && exportChooser != null) {
             Uri uri = resultCode == RESULT_OK && data != null ? data.getData() : null;
             if (uri != null && (!"content".equals(uri.getScheme()) || uri.getAuthority() == null
@@ -266,6 +302,58 @@ public final class MainActivity extends Activity {
         }
         fileChooser.onReceiveValue(selected);
         fileChooser = null;
+    }
+
+    void installUpdate(java.io.File apk, AgentService.LocalBinder agent, java.util.function.Consumer<String> reply) {
+        if (permission.waiting() || installResult != null) {
+            reply.accept("请先完成上一次安装。");
+            return;
+        }
+        boolean granted;
+        try {
+            granted = getPackageManager().canRequestPackageInstalls();
+        } catch (RuntimeException error) {
+            reply.accept("无法读取安装权限，请检查系统设置后重试。");
+            return;
+        }
+        if (granted) {
+            launchInstaller(apk, agent, reply);
+            return;
+        }
+        permission.request(error -> {
+            if (error != null) reply.accept(error);
+            else launchInstaller(apk, agent, reply);
+        });
+        try {
+            startActivityForResult(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName())), INSTALL_PERMISSION);
+        } catch (RuntimeException error) {
+            permission.finish("无法打开安装权限设置，请在系统设置中允许 Nexus 安装应用。");
+        }
+    }
+
+    private void launchInstaller(java.io.File apk, AgentService.LocalBinder agent, Consumer<String> reply) {
+        agent.prepareUpdate(error -> {
+            if (error != null) { reply.accept(error); return; }
+            installResult = message -> {
+                installResult = null;
+                agent.resumeAfterUpdate();
+                reply.accept(message);
+            };
+            if (isFinishing() || isDestroyed()) {
+                installResult.accept("已取消安装。");
+                return;
+            }
+            try {
+                Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
+                Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .putExtra(Intent.EXTRA_RETURN_RESULT, true);
+                startActivityForResult(install, INSTALL_UPDATE);
+            } catch (RuntimeException failure) {
+                installResult.accept("无法打开系统安装程序，请检查安装权限。");
+            }
+        });
     }
 
     void chooseDocument(String name, String mediaType, ValueCallback<Uri> callback) {
@@ -393,6 +481,8 @@ public final class MainActivity extends Activity {
         if (exportChooser != null) exportChooser.onReceiveValue(null);
         if (frontendChooser != null) frontendChooser.onReceiveValue(null);
         if (restoreChooser != null) restoreChooser.onReceiveValue(null);
+        permission.finish("安装已取消。");
+        if (installResult != null) installResult.accept("安装已取消。");
         if (bridge != null) bridge.close();
         if (agentBound) unbindService(agentConnection);
         if (webView != null) webView.destroy();

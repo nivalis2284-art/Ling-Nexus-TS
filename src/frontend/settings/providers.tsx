@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ChevronDown,
@@ -244,7 +245,7 @@ function ProviderEditor({
     if (
       provider &&
       provider.protocol !== protocol &&
-      !window.confirm(
+      !await confirmAction(
         "切换协议会重新应用对应的默认思考模式和缓存参数。继续保存？",
       )
     )
@@ -744,7 +745,7 @@ function ProviderCard({
   const [editor, setEditor] = useState<{ kind: Kind; profile?: Profile; initialModel?: string }>();
   const [availableModels, setAvailableModels] = useState<string[]>([]);
   const remove = async () => {
-    if (!window.confirm(`删除提供商“${provider.name}”及其全部模型和 API Key？`))
+    if (!await confirmAction(`删除提供商“${provider.name}”及其全部模型和 API Key？`))
       return;
     await call("provider.remove", { id: provider.id });
   };
@@ -849,9 +850,9 @@ function ProviderCard({
                       type="button"
                       disabled={busy}
                       aria-label={`删除${title} ${profile.label || profile.model}`}
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
+                          await confirmAction(
                             `删除${title}“${profile.label || profile.model}”？`,
                           )
                         ) {
@@ -954,9 +955,9 @@ export function Providers(props: PanelProps) {
                 type="button"
                 disabled={busy}
                 aria-label={`删除模型 ${profile.label || profile.model}`}
-                onClick={() => {
+                onClick={async () => {
                   if (
-                    window.confirm(
+                    await confirmAction(
                       `删除模型“${profile.label || profile.model}”？`,
                     )
                   )

@@ -253,8 +253,8 @@ window.__test = (async () => {
   assert(!document.querySelector('.workspace-toast'),'old history error leaked into new epoch');
   change(input('消息'),'中文组合输入');
 
-  click('设置');await waitFor(()=>document.querySelector('.settings-page:not([hidden])'),'settings view');
-  click('主交流');await waitFor(()=>!editor.closest('[hidden]') || input('消息')?.offsetHeight>0,'return to conversation');
+  click('设置');await waitFor(()=>document.querySelector('.settings-page')?.offsetHeight,'settings view');
+  click('返回工作台');await waitFor(()=>!editor.closest('[hidden]') || input('消息')?.offsetHeight>0,'return to conversation');
   assert(input('消息').value==='中文组合输入','navigation lost the conversation draft');
   click('通知');await waitFor(()=>document.querySelector('dialog[open]'),'notifications');
   click('清空通知');await waitFor(()=>!button('通知'),'notification was not cleared');
@@ -262,8 +262,6 @@ window.__test = (async () => {
   delete main.stream;main.status='paused';emit();
   await waitFor(()=>document.querySelector('.toolbar-status')?.textContent.includes('已暂停'),'paused before edit');
   click('打开上下文');
-  await waitFor(()=>button('上下文'),'context drawer tab');
-  click('上下文');
   await waitFor(()=>document.querySelector('.context-panel')?.textContent.includes('C:/workspace'),'first project context');
   document.querySelector('.project-trigger').click();
   await waitFor(()=>document.querySelector('dialog .project-choice:nth-child(2):enabled'),'paused project switch disabled');
@@ -384,8 +382,10 @@ window.__checkManagementAndDeletion = async () => {
   await waitFor(()=>!matchMedia('(max-width: 820px)').matches&&button('设置'),'desktop navigation did not become interactive');
   click('设置');
   await waitFor(()=>document.querySelector('.settings-page')?.getClientRects().length,'settings became visible');
-  assert(document.querySelector('.drawer-slot').hidden,'management left an empty right drawer visible');
-  click('验证工作');
+  assert(document.querySelector('.drawer-slot').inert,'management left an empty right drawer visible');
+  click('返回工作台');
+  await waitFor(()=>button('查看进度清单'),'work detail restored');
+  click('查看进度清单');
   await waitFor(()=>button('删除工作'),'work drawer action');
   const archiveQueries=calls.filter(call=>call.action==='work.list').length;
   click('删除工作');

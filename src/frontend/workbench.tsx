@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import type { Attachment, Channel, EntityProfile, RunView, Snapshot } from '../core/types.js';
 import type { FrontendHost } from '../frontend-host/types.js';
+import { Dialog, useDialogDismiss } from './Dialog.js';
 import { ContextPanel, WorkPanel } from './context/index.js';
 import { Conversation } from './conversation/index.js';
 import { ModelSelector } from './conversation/QuickModel.js';
@@ -46,19 +47,7 @@ function StatusDot({status}: {status: RunView['status']}) {
   return <span className="work-status-dot" data-status={status} title={statuses[status]} aria-label={statuses[status]} role="img" />;
 }
 
-function Dialog({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => { ref.current?.showModal(); }, []);
-  return <dialog ref={ref} className="workbench-dialog" aria-label={title} onCancel={event => { event.preventDefault(); close(); }}
-    onClick={event => { if (event.target === event.currentTarget) close(); }}>
-    <section className="workbench-dialog-inner">
-      <div className="workbench-dialog-head"><h2>{title}</h2><button type="button" className="icon-button" aria-label="关闭" title="关闭" onClick={close}><X size={18} /></button></div>
-      {children}
-    </section>
-  </dialog>;
-}
-
-function NewWorkDialog({state, channel, close, open, notify, reload, attachments}: {
+export function NewWorkDialog({state, channel, close, open, notify, reload, attachments}: {
   state: Snapshot; channel: Channel; close: () => void; open: (id: string) => void;
   notify: Notify; reload: () => Promise<void>; attachments: Attachment[];
 }) {
@@ -121,9 +110,14 @@ function NewWorkDialog({state, channel, close, open, notify, reload, attachments
       {transferred.length > 0 && <div className="actions" aria-label="转交的附件">{transferred.map(file => <button className="button small" type="button" key={file.id}
         aria-label={`移除 ${file.name}`} onClick={() => setTransferred(files => files.filter(item => item.id !== file.id))}><Files size={15} />{file.name}<X size={14} /></button>)}</div>}
       {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="actions"><button className="button primary" type="submit" disabled={busy}>{busy ? '正在创建…' : '开始工作'}</button><button className="button" type="button" onClick={close}>取消</button></div>
+      <div className="actions"><button className="button primary" type="submit" disabled={busy}>{busy ? '正在创建…' : '开始工作'}</button><DialogCancelButton fallback={close} /></div>
     </form>
   </Dialog>;
+}
+
+function DialogCancelButton({fallback}: {fallback: () => void}) {
+  const dismiss = useDialogDismiss(fallback);
+  return <button className="button" type="button" onClick={dismiss}>取消</button>;
 }
 
 type Appearance = {name: string; emblem: ReactNode; controls: ReactNode};

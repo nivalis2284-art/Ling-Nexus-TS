@@ -1,3 +1,5 @@
+import {useImperativeHandle} from 'react';
+import {confirmAction} from '../confirm.js';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
 import { ArrowUp, AtSign, Command, File, Plus, Slash, Square } from 'lucide-react';
 import type { Channel, RunView, Snapshot } from '../../core/types.js';
@@ -5,7 +7,7 @@ import { ATTACHMENT_COUNT, ATTACHMENT_SIZE, ATTACHMENT_TOTAL, decodedSize } from
 import { PluginCard } from '../PluginCard.js';
 import { AttachmentChip } from './Attachments.js';
 import { ModelSelector } from './QuickModel.js';
-import { invoke, isActive, submissionId, type Submission, type Notify, type Upload } from './shared.js';
+import { invoke, isActive, submissionId, usePresence, type Submission, type Notify, type Upload } from './shared.js';
 
 export type Draft = {text: string; uploads: Upload[]};
 type Skill = {id: string; name: string; description: string; source: string};
@@ -23,7 +25,7 @@ function shortcutAt(text: string, caret: number, fileSearch: boolean): Shortcut 
   if (skill && !token.endsWith('//')) return {kind: 'skill', start: caret - skill[1].length - 1, end: caret, query: skill[1]};
 }
 
-function readUpload(file: File): Promise<Upload> {
+export function readUpload(file: File): Promise<Upload> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error(`无法读取附件 ${file.name}`));
@@ -35,7 +37,8 @@ function readUpload(file: File): Promise<Upload> {
   });
 }
 
-export function Composer({channel, state, run, notify, reload, initial, saveDraft, onPreview, onSettings, onSent}: {
+export function Composer({starter,channel, state, run, notify, reload, initial, saveDraft, onPreview, onSettings, onSent}: {
+  starter?: React.Ref<(text:string)=>void>;
   channel: Channel; state: Snapshot; run?: RunView; notify: Notify; reload: () => Promise<void>;
   initial: Draft; saveDraft: (draft: Draft) => void; onPreview: (file: Upload) => void;
   onSettings?: () => void;
@@ -79,7 +82,7 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
 
   async function resume() {
     if (!run?.canResume || resuming) return;
-    if (run.uncertainOutcome && !window.confirm('上次工具操作的结果未知。请先核实它是否已产生影响。确认已经核实并继续吗？')) return;
+    if (run.uncertainOutcome && !await confirmAction('上次工具操作的结果未知。请先核实它是否已产生影响。确认已经核实并继续吗？')) return;
     setResuming(true);
     await invoke(channel, notify, reload, 'run.control', {runId, action: 'resume', ...(run.uncertainOutcome ? {acknowledgeUnknown: true} : {})});
     setResuming(false);
@@ -93,9 +96,14 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
   }
 
   useLayoutEffect(() => {
-    if (!textarea.current) return;
-    textarea.current.style.height = 'auto';
-    textarea.current.style.height = `${textarea.current.scrollHeight}px`;
+    const el = textarea.current;
+    if (!el) return;
+    if (!draft.text) {
+      el.style.height = '48px';
+      return;
+    }
+    el.style.height = '48px';
+    el.style.height = `${Math.min(192, Math.max(48, el.scrollHeight))}px`;
   }, [draft.text]);
 
   useEffect(() => {
@@ -165,6 +173,12 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
     if (!composing.current && shortcut && (control.selectionStart !== control.selectionEnd || control.selectionEnd !== shortcut.end)) closeShortcut();
   }
 
+  useImperativeHandle(starter, () => (text: string) => {
+    const current = draftRef.current;
+    updateDraft({...current, text: current.text ? current.text + '\n' + text : text});
+    textarea.current?.focus();
+  });
+
   function openShortcut(kind: Shortcut['kind']) {
     const control = textarea.current;
     const start = control?.selectionStart ?? draftRef.current.text.length;
@@ -214,7 +228,7 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
     const snapshot = draftRef.current;
     if (sending.current || needsModel || pendingFiles.current || (!snapshot.text.trim() && !snapshot.uploads.length)) return;
     if (command && snapshot.uploads.length) {notify('插件指令仅接受文本，请先移除附件。', 'error'); return;}
-    if (command && !command.readOnly && !window.confirm(`运行 ${command.plugin} 的 /${command.name}？此动作可能修改数据。`)) return;
+    if (command && !command.readOnly && !await confirmAction(`运行 ${command.plugin} 的 /${command.name}？此动作可能修改数据。`)) return;
     sending.current = true;
     setBusy(true);
     closeShortcut();
@@ -294,22 +308,33 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
     if (files.length) {event.preventDefault(); void add(files);}
   }
 
+  const shortcutPresence = usePresence(Boolean(shortcut), 200);
+  const lastShortcut = useRef<{kind: Shortcut['kind']; options: typeof options; lookup: typeof lookup; currentFiles: typeof currentFiles; loadingLabel: string; emptyLabel: string; hasCommands: boolean} | undefined>(undefined);
+  if (shortcut && kind) {
+    lastShortcut.current = {kind, options, lookup, currentFiles, loadingLabel, emptyLabel, hasCommands: commands.length > 0};
+  }
+  const shownShortcut = shortcutPresence.mounted ? lastShortcut.current : undefined;
+  const cardPresence = usePresence(Boolean(card), 220);
+  const lastCard = useRef(card);
+  if (card) lastCard.current = card;
+  const shownCard = cardPresence.mounted ? lastCard.current : undefined;
+
   return <form className={`conversation-composer${dragging ? ' is-dragging' : ''}`} onSubmit={event => void submit(event)} onDragOver={event => {if (event.dataTransfer.types.includes('Files')) {event.preventDefault(); setDragging(true);}}} onDragLeave={event => {if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);}} onDrop={drop}>
-    {card && <div className="plugin-result" role="status">
-      <div className="settings-row settings-between"><strong>{card.name}</strong>
+    {shownCard && <div className={'plugin-result' + (cardPresence.shown ? ' is-shown' : ' is-leaving')} role="status">
+      <div className="settings-row settings-between"><strong>{shownCard.name}</strong>
         <button className="button small" type="button" onClick={() => setCard(undefined)}>关闭卡片</button></div>
-      <PluginCard value={card.value} />
+      <PluginCard value={shownCard.value} />
     </div>}
-    {shortcut && <div ref={optionsRef} className="conversation-shortcuts" id={shortcutsId} role="listbox" aria-busy={!lookup} aria-label={kind === 'skill' ? '选择技能' : '工作区文件'}>
-      <div className="conversation-shortcut-title">{kind === 'skill' ? commands.length ? '插件指令与技能' : '技能' : '工作区文件'}</div>
-      {options.map((option, index) => <button type="button" id={`${shortcutsId}-${index}`} role="option" tabIndex={-1} aria-selected={activeOption === index} key={option.id} onMouseDown={event => event.preventDefault()} onClick={() => replaceShortcut(option.reference)}>
-        {kind === 'skill' ? <Command size={15} /> : <File size={15} />}<span>{option.name}{option.description && <small>{option.description}</small>}</span>
+    {shownShortcut && <div ref={optionsRef} className={'conversation-shortcuts' + (shortcutPresence.shown ? ' is-shown' : ' is-leaving')} id={shortcutsId} role="listbox" aria-busy={!shownShortcut.lookup} aria-label={shownShortcut.kind === 'skill' ? '选择技能' : '工作区文件'}>
+      <div className="conversation-shortcut-title">{shownShortcut.kind === 'skill' ? shownShortcut.hasCommands ? '插件指令与技能' : '技能' : '工作区文件'}</div>
+      {shownShortcut.options.map((option, index) => <button type="button" id={`${shortcutsId}-${index}`} role="option" tabIndex={-1} aria-selected={activeOption === index} key={option.id} onMouseDown={event => event.preventDefault()} onClick={() => replaceShortcut(option.reference)}>
+        {shownShortcut.kind === 'skill' ? <Command size={15} /> : <File size={15} />}<span>{option.name}{option.description && <small>{option.description}</small>}</span>
       </button>)}
-      {!options.length && <p className="muted" role="status">{lookup ? lookup.error || emptyLabel : loadingLabel}</p>}
-      {kind === 'file' && currentFiles && (currentFiles.truncated || Boolean(currentFiles.skipped)) &&
+      {!shownShortcut.options.length && <p className="muted" role="status">{shownShortcut.lookup ? shownShortcut.lookup.error || shownShortcut.emptyLabel : shownShortcut.loadingLabel}</p>}
+      {shownShortcut.kind === 'file' && shownShortcut.currentFiles && (shownShortcut.currentFiles.truncated || Boolean(shownShortcut.currentFiles.skipped)) &&
         <p className="muted" role="status">{[
-          currentFiles.truncated && '仅显示部分结果，可缩小搜索范围。',
-          currentFiles.skipped && `搜索跳过了 ${currentFiles.skipped} 项。`,
+          shownShortcut.currentFiles.truncated && '仅显示部分结果，可缩小搜索范围。',
+          shownShortcut.currentFiles.skipped && `搜索跳过了 ${shownShortcut.currentFiles.skipped} 项。`,
         ].filter(Boolean).join(' ')}</p>}
     </div>}
     <textarea ref={textarea} defaultValue={initialText} rows={1} placeholder={run?.scope === 'work' ? '补充这项工作的要求…' : `给 ${state.entity?.name ?? 'Nexus'} 发消息…`} aria-label={run?.scope === 'work' ? '工作消息' : '消息'}
@@ -336,15 +361,13 @@ export function Composer({channel, state, run, notify, reload, initial, saveDraf
       {desktop && <button className="icon-button" type="button" title="@ 引用工作区文件" aria-label="引用工作区文件" onClick={() => openShortcut('file')}><AtSign size={17} /></button>}
       <ModelSelector channel={channel} state={state} notify={notify} reload={reload} run={run} onSettings={onSettings} />
       <span className="conversation-grow" />
-      {run?.canResume && <button className="button" type="button" disabled={resuming} onClick={() => void resume()}>{run.scope === 'main' ? '继续交流' : '继续工作'}</button>}
-      {isRunning && readyToSend && <button className="icon-button" type="button" title="停止" aria-label="停止" onClick={() => void stop()}><Square size={16} fill="currentColor" /></button>}
-      {isRunning && !readyToSend
-        ? <button className="conversation-send" type="button" aria-label="停止" title="停止" onClick={() => void stop()}><Square size={16} fill="currentColor" /></button>
-        : (!activeTurnId || command) && <button className="conversation-send" type="submit" aria-label={run?.scope === 'work' && run.status === 'done' ? '开启新一轮' : '发送'} title={needsModel ? '请先选择模型' : reading ? '正在读取附件' : '发送'} disabled={busy || reading || needsModel || run?.archived || !readyToSend}><ArrowUp size={19} /></button>}
+      {run?.canResume && <button className="button small" type="button" disabled={resuming} onClick={() => void resume()}>{run.scope === 'main' ? '继续交流' : '继续工作'}</button>}
+      {activeTurnId && !command && <div className="conversation-delivery" aria-label="消息发送方式">
+        <button className="button small primary" type="submit" value="after_turn" disabled={busy || reading || needsModel || run?.archived || !readyToSend}>本轮结束后发送</button>
+        <button className="button small" type="submit" value="steer" disabled={busy || reading || needsModel || run?.archived || !readyToSend}>调整当前任务</button>
+      </div>}
+      {isRunning && <button className="conversation-send is-stop" type="button" aria-label="停止" title="停止" onClick={() => void stop()}><Square size={14} fill="currentColor" /></button>}
+      {(!isRunning || !activeTurnId || command) && (!isRunning || readyToSend) && <button className="conversation-send" type="submit" aria-label={run?.scope === 'work' && run.status === 'done' ? '开启新一轮' : '发送'} title={needsModel ? '请先选择模型' : reading ? '正在读取附件' : '发送'} disabled={busy || reading || needsModel || run?.archived || !readyToSend}><ArrowUp size={19} /></button>}
     </div>
-    {activeTurnId && !command && <div className="conversation-delivery" aria-label="消息发送方式">
-      <button className="button primary" type="submit" value="after_turn" disabled={busy || reading || needsModel || run?.archived || !readyToSend}>本轮结束后发送</button>
-      <button className="button" type="submit" value="steer" disabled={busy || reading || needsModel || run?.archived || !readyToSend}>调整当前任务</button>
-    </div>}
   </form>;
 }

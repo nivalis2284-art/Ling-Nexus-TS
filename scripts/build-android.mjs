@@ -54,6 +54,7 @@ if (!windows) {
     for (const file of ['build.gradle', 'settings.gradle', 'gradle.properties', 'gradlew.bat', 'gradle', 'app/build.gradle', 'app/src']) {
       cpSync(join(android, file), join(project, file), {recursive: true});
     }
+    copyFileSync(join(root, 'package.json'), join(stage, 'package.json'));
     cpSync(join(root, 'dist', 'android'), join(stage, 'dist', 'android'), {recursive: true});
     run('cmd.exe', ['/d', '/c', 'gradlew.bat', '--no-daemon', 'assembleDebug'], project);
     mkdirSync(dirname(join(android, debugApk)), {recursive: true});

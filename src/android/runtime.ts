@@ -23,7 +23,7 @@ export async function startRuntime(): Promise<EntityHost> {
     async open(entity) {
       const {store, close} = await openStore(entity.id);
       const nexus = new Nexus({platform: 'android', entity, shared, store, secrets,
-        fetcher: androidFetch, readWeb: androidReadWeb, samples});
+        fetcher: androidFetch, readWeb: androidReadWeb, samples, autoInstallSamples: true});
       return {nexus, store, close};
     },
     remove: id => callNative('storage.remove', {database: databaseName(id)}),

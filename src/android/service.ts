@@ -1,13 +1,16 @@
 import type { Snapshot } from '../core/types.js';
 import { callNative, startNative } from './bridge.js';
 import { startRuntime } from './runtime.js';
+import { updateChannel } from '../core/updates.js';
+import { androidFetch } from './network.js';
 import { serviceStatus } from './service-state.js';
 
 type Command = {id: string; action: string; input?: unknown} | {events: boolean} | {cancel: string};
 
 async function start(): Promise<void> {
   const nexus = await startRuntime();
-  const channel = nexus.channel({id: 'android-app'});
+  const channel = updateChannel(nexus.channel({id: 'android-app'}), 'android', androidFetch,
+    (asset, signal) => callNative<string>('update.download', asset, signal));
   const requests = new Map<string, AbortController>();
   let closing: Promise<void> | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -59,7 +62,7 @@ async function start(): Promise<void> {
     const result = command.action === 'agent.shutdown'
       ? (() => {
         const id = (command.input as {id?: string} | undefined)?.id;
-        const pending = nexus.closeForRestore(id);
+        const pending = (command.input as {purpose?: string})?.purpose === 'update' ? nexus.closeForUpdate() : nexus.closeForRestore(id);
         closing = pending;
         void pending.catch(() => { if (closing === pending) closing = undefined; });
         return pending;

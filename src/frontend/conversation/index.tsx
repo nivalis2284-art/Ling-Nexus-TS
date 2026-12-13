@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import { EntityBadge } from '../entities.js';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, Check, ChevronDown, Copy, Forward, MoreHorizontal, PanelRightOpen, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
@@ -8,13 +9,15 @@ import { AttachmentChip, AttachmentPreview, Handoff } from './Attachments.js';
 import { Composer, type Draft } from './Composer.js';
 import { Markdown, type Artifact } from './MarkdownView.js';
 import { PendingCard, ToolTimeline } from './Timeline.js';
-import { invoke, isIdle, statusLabels, toolLabel, type Notify, type Upload } from './shared.js';
+import { invoke, isIdle, statusLabels, toolLabel, usePresence, type Notify, type Upload } from './shared.js';
 import './conversation.css';
 
 export { QuickModel } from './QuickModel.js';
 export { imagePreview } from './shared.js';
 
 export interface ConversationProps {
+  smooth?: boolean;
+  banner?: React.ReactNode;
   channel: Channel;
   state: Snapshot;
   notify: Notify;
@@ -38,9 +41,10 @@ function approvedToolLabel(tool: NonNullable<RunView['approvedTool']>) {
 function Thinking({text, live = false, expanded, onExpand}: {text: string; live?: boolean} & ThinkingControls) {
   const [local, setLocal] = useState<boolean>();
   const open = expanded ?? local ?? live;
+  const body = usePresence(open, 320);
   return <div className="conversation-thinking">
-    <button type="button" aria-expanded={open} onClick={() => (onExpand ?? setLocal)(!open)}><span className={live ? 'conversation-thinking-dot' : ''} />{live ? '正在思考' : '已思考'}<ChevronDown size={14} /></button>
-    {open && <div>{text}</div>}
+    <button type="button" aria-expanded={open} onClick={() => (onExpand ?? setLocal)(!open)}><span className={live ? 'conversation-thinking-dot' : ''} />{live ? '正在思考' : '已思考'}<ChevronDown size={14} className="chev" /></button>
+    {body.mounted && <div className={'accordion-body' + (body.shown ? ' open' : '')}><div className="accordion-inner"><div>{text}</div></div></div>}
   </div>;
 }
 
@@ -130,7 +134,25 @@ function Message({message, run, index, results, channel, state, notify, reload, 
   </article>;
 }
 
-export function Conversation({channel, state, notify, reload, workId, onArtifact, onOpenWork, onSettings, onNewWork}: ConversationProps) {
+function Stream({text, onArtifact}: {text: string; onArtifact: ConversationProps['onArtifact']}) {
+  const [shown, setShown] = useState('');
+  const latest = useRef(text);
+  latest.current = text;
+  useLayoutEffect(() => {
+    if (shown === text) return;
+    const frame = requestAnimationFrame(() => {
+      const value = latest.current;
+      const start = value.startsWith(shown) ? shown.length : 0;
+      let end = start + Math.ceil((value.length - start) / 14);
+      if (value.charCodeAt(end - 1) >= 0xd800 && value.charCodeAt(end - 1) <= 0xdbff) end++;
+      setShown(value.slice(0, end));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown,shown === text]);
+  return <Markdown text={shown} onArtifact={onArtifact}/>;
+}
+
+export function Conversation({smooth, banner, channel, state, notify, reload, workId, onArtifact, onOpenWork, onSettings, onNewWork}: ConversationProps) {
   const run = state.runs.find(item => workId ? item.id === workId : item.scope === 'main');
   const [caches, setCaches] = useState(() => new Map<string, Cache>());
   const [loading, setLoading] = useState(false);
@@ -154,11 +176,19 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
   const historyBusyRef = useRef(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const drafts = useRef(new Map<string, Draft>());
+  const starter = useRef<(text:string)=>void>(null);
+  const model = state.models.find(item => item.id === (run?.modelId || state.settings.mainModelId));
+  const prompts = state.platform === 'desktop' ? [
+    ['梳理项目架构','帮我梳理当前项目的架构边界，并找出最值得优先重构的三个模块。'],
+    ['检查最近改动','帮我检查最近改动的样式与动效，看是否存在闪烁或布局抖动。'],
+    ['安排后台工作','请发起一项后台工作，对当前工作区跑一遍回归测试并整理失败原因。'],
+    ['整理思路','请把我接下来提供的想法整理成一份可执行的计划。'],
+  ] : [['整理思路','请把我接下来提供的想法整理成一份可执行的计划。'],['提炼要点','请总结下一段材料的要点，并列出有待确认的问题。']];
   const scroll = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const scrollPositions = useRef(new Map<string, {top: number; pinned: boolean}>());
   const previousRun = useRef('');
-  const anchor = useRef<{height: number; top: number; ready: boolean} | undefined>(undefined);
+  const anchor = useRef<{height: number; top: number; ready: boolean; el?: HTMLElement; offsetTop?: number} | undefined>(undefined);
   const runRef = useRef(run);
   runRef.current = run;
   const epochRef = useRef(state.epoch);
@@ -194,7 +224,10 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
     setLoading(true);
     setLoadError(false);
     if (before === undefined) setLatestAttempt({epoch: state.epoch, runId: run.id, version: run.historyVersion, total: run.historyCount});
-    if (before !== undefined && scroll.current) anchor.current = {height: scroll.current.scrollHeight, top: scroll.current.scrollTop, ready: false};
+    if (before !== undefined && scroll.current) {
+      const el = scroll.current.querySelector<HTMLElement>('.conversation-message') ?? undefined;
+      anchor.current = {height: scroll.current.scrollHeight, top: scroll.current.scrollTop, ready: false, el, offsetTop: el?.offsetTop};
+    }
     try {
       const page = await channel.call<HistoryPage>('history.list', {runId: run.id, ...(before === undefined ? {} : {before}), limit: 30});
       if (epochRef.current !== state.epoch || runRef.current?.id !== run.id || runRef.current.historyVersion !== page.version) {anchor.current = undefined; return;}
@@ -220,6 +253,31 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
     && latestAttempt.version === run.historyVersion && latestAttempt.total === run.historyCount);
   useEffect(() => {if (needsLatest && !loading && !latestWasAttempted) void loadHistory();}, [needsLatest, loading, latestWasAttempted, run?.id, run?.historyVersion, run?.historyCount, state.epoch]);
   useEffect(() => {setLoadError(false); setSelected(new Map()); setPreview(undefined); setHandoff(false);}, [run?.id, state.epoch]);
+  const followTop = useRef<number | undefined>(undefined);
+  const following = smooth && !!(run?.stream || run?.thinkingStream);
+  useLayoutEffect(() => {
+    const node = scroll.current;
+    if (!node || !following) return;
+    let frame = 0;
+    function follow() {
+      frame = 0;
+      if (!node || !node.clientHeight || !pinned.current || anchor.current) return;
+      const maxTop = Math.max(0, node.scrollHeight - node.clientHeight);
+      const distance = maxTop - node.scrollTop;
+      if (distance <= 1.5) {
+        node.scrollTop = maxTop;
+        followTop.current = node.scrollTop;
+        return;
+      }
+      node.scrollTop = Math.min(maxTop, node.scrollTop + Math.max(1.5, distance * 0.24));
+      followTop.current = node.scrollTop;
+      frame = requestAnimationFrame(follow);
+    }
+    if (pinned.current) frame = requestAnimationFrame(follow);
+    const observer = new ResizeObserver(() => { if (!frame && pinned.current) frame = requestAnimationFrame(follow); });
+    observer.observe(node.firstElementChild!);
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); followTop.current = undefined; };
+  }, [following, scrollKey]);
   useLayoutEffect(() => {
     const node = scroll.current;
     if (!node?.clientHeight) return;
@@ -230,19 +288,27 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
       if (previous && !pinned.current) node.scrollTop = previous.top;
       anchor.current = undefined;
     }
-    if (anchor.current?.ready) {node.scrollTop = anchor.current.top + node.scrollHeight - anchor.current.height; anchor.current = undefined;}
-    else if (!anchor.current && pinned.current) node.scrollTop = node.scrollHeight;
+    if (anchor.current?.ready) {
+      const {el, offsetTop, top, height} = anchor.current;
+      const delta = el?.isConnected && offsetTop !== undefined ? el.offsetTop - offsetTop : node.scrollHeight - height;
+      node.scrollTop = top + delta;
+      anchor.current = undefined;
+    }
+    else if (!anchor.current && pinned.current && !following) node.scrollTop = node.scrollHeight;
     setShowScrollToBottom(!pinned.current && node.scrollHeight > node.clientHeight);
   });
 
-  async function mutateHistory(action: 'history.delete' | 'history.regenerate', id: string, index: number, current: RunView) {
+  async function mutateHistory(action: 'history.delete' | 'history.regenerate', id: string | undefined, index: number, current: RunView) {
     if (historyBusyRef.current) return;
     const warning = action === 'history.regenerate' && index < current.historyCount - 1
       ? '重新生成会删除这条回复之后的消息和工具对话记录，已发生的外部操作不会撤销。继续吗？' : undefined;
-    if (warning && !window.confirm(warning)) return;
     historyBusyRef.current = true;
-    setHistoryBusy(true);
     try {
+      if (warning) {
+        const approved = confirmAction(warning);
+        if (!(typeof approved === 'boolean' ? approved : await approved)) return;
+      }
+      setHistoryBusy(true);
       const input = action === 'history.delete' ? {id, version: current.historyVersion} : {messageId: id, version: current.historyVersion};
       await invoke(channel, notify, reload, action, input);
     } finally {
@@ -251,13 +317,18 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
     }
   }
 
-  function scrollToBottom() {
+  function scrollToBottom(animated = false) {
     const node = scroll.current;
     pinned.current = true;
     anchor.current = undefined;
     if (node) {
-      node.scrollTop = node.scrollHeight;
-      scrollPositions.current.set(scrollKey, {top: node.scrollTop, pinned: true});
+      if (animated && smooth && typeof document !== 'undefined' && document.querySelector('.shell')
+        && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        node.scrollTo({top: node.scrollHeight, behavior: 'smooth'});
+      } else {
+        node.scrollTop = node.scrollHeight;
+      }
+      scrollPositions.current.set(scrollKey, {top: node.scrollHeight, pinned: true});
     }
     setShowScrollToBottom(false);
   }
@@ -287,23 +358,56 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
 
   const pendingRuns = workId ? (run?.pending && !run.approvedTool ? [run] : []) : state.runs.filter(item => item.pending && !item.approvedTool);
   const approvedRuns = workId ? (run?.approvedTool ? [run] : []) : state.runs.filter(item => item.approvedTool);
+  const scrollPill = usePresence(showScrollToBottom, 280);
+  const [dismissedUndoKey, setDismissedUndoKey] = useState<string>();
+  const [undoPaused, setUndoPaused] = useState(false);
+  const undoKey = run?.scope === 'main' && run.canUndo ? `${scrollKey}:${run.historyVersion}` : undefined;
+  const showUndo = Boolean(undoKey && dismissedUndoKey !== undoKey);
+  const undoIdle = Boolean(run && isIdle(run));
+  useEffect(() => {
+    if (!showUndo) { setUndoPaused(false); return; }
+    if (!undoIdle || undoPaused) return;
+    const timer = window.setTimeout(() => setDismissedUndoKey(undoKey), 10_000);
+    return () => clearTimeout(timer);
+  }, [showUndo, undoIdle, undoPaused, undoKey]);
+  const undoBar = usePresence(showUndo, 240);
   return <section className="conversation-view">
-    <div className="conversation-scroll-area"><div className="conversation-scroll" ref={scroll} onScroll={event => {
+    <div className="conversation-scroll-area"><div className="conversation-scroll" ref={scroll}
+      onWheel={event => {
+        if (following && event.deltaY < 0) {
+          pinned.current = false;
+          setShowScrollToBottom(true);
+        }
+      }}
+      onScroll={event => {
       const node = event.currentTarget;
-      pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
-      setShowScrollToBottom(!pinned.current);
+      if (following && pinned.current) {
+        const expected = followTop.current;
+        if (expected !== undefined && node.scrollTop >= expected - 4) return;
+        if (expected === undefined && node.scrollHeight - node.scrollTop - node.clientHeight < 48) return;
+      }
+      pinned.current = node.scrollHeight - node.scrollTop - node.clientHeight < (following ? 6 : 32);
+      setShowScrollToBottom(!pinned.current && node.scrollHeight > node.clientHeight + 8);
       if (node.clientHeight) scrollPositions.current.set(scrollKey, {top: node.scrollTop, pinned: pinned.current});
-      if (anchor.current && !anchor.current.ready) {anchor.current.top = node.scrollTop; anchor.current.height = node.scrollHeight;}
+      if (anchor.current && !anchor.current.ready) {anchor.current.top = node.scrollTop; anchor.current.height = node.scrollHeight; if (anchor.current.el?.isConnected) anchor.current.offsetTop = anchor.current.el.offsetTop;}
     }}>
       <div className="conversation-content">
+        {banner}
         {run && rows.length > 0 && rows[0][0] > 0 && <div><button className="button" type="button" disabled={loading} onClick={() => void loadHistory(rows[0][0])}>{loading ? '正在读取…' : '加载更早消息'}</button> <span className="conversation-meta">已显示 {rows.length} / {run.historyCount} 条消息</span></div>}
         {needsLatest && <button type="button" className="button" disabled={loading} onClick={() => void loadHistory()}>{loading ? '正在读取历史…' : loadError ? '重新读取最新历史' : '读取最新历史'}</button>}
-        {run && !run.historyCount && !run.inbox.length && !run.stream && !run.thinkingStream && <div className="conversation-empty">
-          {state.entity && <EntityBadge {...state.entity} />}
-          <h1>{state.entity?.name ?? (state.settings.mainModelId || run.modelId ? '今天想一起做什么？' : '开始使用 Nexus')}</h1>
+        {run && !run.historyCount && !run.inbox.length && !run.stream && !run.thinkingStream && <div className={smooth ? "conversation-empty empty-hero" : "conversation-empty"}>
+          {smooth ? <span className="empty-orb"><img width={42} height={42} alt="" src="./k1.svg"/></span> : state.entity && <EntityBadge {...state.entity} />}
+          <h1>{smooth ? "你好，我是" + (state.entity?.name ?? "Nexus") : state.entity?.name ?? (state.settings.mainModelId || run.modelId ? '今天想一起做什么？' : '开始使用 Nexus')}</h1>
           <p className="muted">{state.settings.mainModelId || run.modelId
             ? state.entity ? '你好。今天想一起做什么？' : '聊聊你的想法，或把一项具体工作交给 Nexus。'
             : '在设置中连接模型提供商，即可开始交流。'}</p>
+          {smooth && !workId && model && <>
+            <div className="env-strip"><span className="env-pill">{model.label || model.model}</span>
+              <span className="env-pill">{state.settings.mode === 'ask' ? '操作前询问' : '允许自动执行'}</span></div>
+            <div className="starter-grid stagger-grid">{prompts.map(([name,text]) =>
+              <button type="button" className="starter-card" key={name} onClick={() => starter.current?.(text)}>
+                <strong>{name}</strong><span>{text}</span></button>)}</div>
+          </>}
           {!state.settings.mainModelId && !run.modelId && onSettings && <div><button type="button" className="button primary" onClick={onSettings}>添加提供商</button></div>}</div>}
         {run && timeline.map(({index, message, results, gap}) => {
           const includedInTimeline = message.role === 'tool' && !message.text && !message.attachments?.length && !message.usage &&
@@ -314,8 +418,8 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
             {!includedInTimeline && <Message message={message} run={run} index={index} thinking={thinkingAt(index)} results={results} channel={channel} state={state} notify={notify} reload={reload} onArtifact={onArtifact} onPreview={setPreview} selected={selected} onTransfer={toggleTransfer} onOpenWork={onOpenWork} historyBusy={historyBusy} mutateHistory={(...args) => void mutateHistory(...args)} />}
           </div>;
         })}
-        {run && (run.stream || run.thinkingStream || (run.status === 'running' && !run.approvedTool)) && <article className="conversation-message assistant"><div className="conversation-message-label">{state.entity?.name ?? 'Nexus'} <span className="conversation-meta">{run.retryAt ? '重试时间 ' + new Date(run.retryAt).toLocaleTimeString() : run.activeTool ? '正在执行 ' + toolLabel(run.activeTool) : run.stream ? '正在回复' : run.thinkingStream ? '正在思考' : '正在生成'}</span></div>
-          {run.thinkingStream && <Thinking key={`live:${run.id}`} text={run.thinkingStream} live={!run.stream} {...thinkingAt(run.historyCount)} />}{run.stream && <Markdown text={run.stream} onArtifact={onArtifact} />}</article>}
+        {run && (run.stream || run.thinkingStream || (run.status === 'running' && !run.approvedTool)) && <article className="conversation-message assistant conversation-live-turn"><div className="conversation-message-label">{state.entity?.name ?? 'Nexus'} <span className="conversation-meta">{run.retryAt ? '重试时间 ' + new Date(run.retryAt).toLocaleTimeString() : run.activeTool ? '正在执行 ' + toolLabel(run.activeTool) : run.stream ? '正在回复' : run.thinkingStream ? '正在思考' : '正在生成'}</span></div>
+          {run.thinkingStream && <Thinking key={`live:${run.id}`} text={run.thinkingStream} live={!run.stream} {...thinkingAt(run.historyCount)} />}{run.stream && (smooth ? <Stream key={scrollKey} text={run.stream} onArtifact={onArtifact}/> : <Markdown text={run.stream} onArtifact={onArtifact} />)}</article>}
         {run?.inbox.map((message, index) => <div key={message.id ?? `inbox:${index}`}><Message message={message} run={run} index={-1} results={[]} channel={channel} state={state} notify={notify} reload={reload} onArtifact={onArtifact} onPreview={setPreview} selected={selected} onTransfer={toggleTransfer} historyBusy={historyBusy} mutateHistory={(...args) => void mutateHistory(...args)} />
           <div className="conversation-queued"><span className="conversation-meta">已排队{message.delivery === 'steer' ? ' · 将调整当前任务' : message.delivery === 'after_turn' ? ' · 本轮结束后发送' : ''}{run.canResume !== undefined && message.source?.kind === 'owner' ? ' · 停止后保留' : ''}</span>
             {message.role === 'user' && message.source?.kind === 'owner' && message.id && <button type="button" className="button small" disabled={Boolean(removingQueued)} onClick={() => void removeQueued(message.id!)}>取消排队</button>}</div></div>)}
@@ -324,14 +428,30 @@ export function Conversation({channel, state, notify, reload, workId, onArtifact
           {run.interruptedOutput.thinking && <Thinking text={run.interruptedOutput.thinking} />}
           {run.interruptedOutput.text && <Markdown text={run.interruptedOutput.text} onArtifact={onArtifact} />}
         </article>}
-        {run?.error && <p className="conversation-error">{run.error}</p>}
+        {run?.error && <div className="conversation-error">{run.error}
+          {run.scope === 'main' && run.status === 'failed' && !run.uncertainOutcome && rows.at(-1)?.[1].role === 'user' &&
+            <button type="button" className="button small" disabled={historyBusy}
+              onClick={() => void mutateHistory('history.regenerate', undefined, run.historyCount - 1, run)}>重试上次请求</button>}
+        </div>}
         {pendingRuns.map(item => <PendingCard key={`${item.id}:${item.pending!.id}`} channel={channel} run={item} notify={notify} reload={reload} />)}
         {approvedRuns.map(item => <section key={item.id} className="conversation-approved" role="status"><strong>{approvedToolLabel(item.approvedTool!)}</strong><span className="conversation-meta">{item.title} · 工作区 {item.workspace}</span></section>)}
-        {run?.scope === 'main' && run.canUndo && <div><button type="button" className="button" disabled={!isIdle(run)} onClick={() => void invoke(channel, notify, reload, 'history.undo', {})}>撤销上次历史修改</button></div>}
       </div>
-    </div>{showScrollToBottom && <button type="button" className="conversation-scroll-bottom" aria-label="回到最新消息" title="回到最新消息" onClick={scrollToBottom}><ArrowDown size={18} /></button>}</div>
+    </div>{scrollPill.mounted && <button type="button" className={'conversation-scroll-bottom' + (scrollPill.shown ? ' is-shown' : '')} aria-label="回到最新消息" title="回到最新消息" onClick={() => scrollToBottom(true)}><ArrowDown size={smooth ? 14 : 18} />{smooth && <span>回到底部</span>}</button>}</div>
+    {undoBar.mounted && run && <div className={'conversation-undo-wrap' + (undoBar.shown ? ' is-shown' : '')}>
+      <div className="conversation-undo-bar" role="status"
+        onPointerEnter={() => setUndoPaused(true)}
+        onPointerLeave={() => setUndoPaused(false)}
+        onFocus={() => setUndoPaused(true)}
+        onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setUndoPaused(false); }}>
+        <span className="conversation-undo-copy"><RotateCcw size={14} /><span>上次历史修改可撤销</span></span>
+        <span className="conversation-undo-actions">
+          <button type="button" className="button small iris-soft" disabled={!isIdle(run)} onClick={() => void invoke(channel, notify, reload, 'history.undo', {})}>撤销上次历史修改</button>
+          <button type="button" className="icon-button conversation-undo-close" aria-label="关闭撤销提示" title="关闭" onClick={() => undoKey && setDismissedUndoKey(undoKey)}><X size={14} /></button>
+        </span>
+      </div>
+    </div>}
     {selected.size > 0 && !workId && <div className="conversation-transfer"><span>已选择 {selected.size} 个附件</span><button type="button" className="button" onClick={() => setHandoff(true)}><Forward size={15} />转交至工作</button><button type="button" className="icon-button" aria-label="清除选择" onClick={() => setSelected(new Map())}><X size={15} /></button></div>}
-    {(!workId || run) && !run?.archived && <div className="conversation-composer-wrap"><Composer key={scrollKey} channel={channel} state={state} run={run} notify={notify} reload={reload} initial={drafts.current.get(scrollKey) ?? {text: '', uploads: []}} saveDraft={draft => drafts.current.set(scrollKey, draft)} onPreview={setPreview} onSettings={onSettings} onSent={sent} /></div>}
+    {(!workId || run) && !run?.archived && <div className="conversation-composer-wrap"><Composer starter={starter} key={scrollKey} channel={channel} state={state} run={run} notify={notify} reload={reload} initial={drafts.current.get(scrollKey) ?? {text: '', uploads: []}} saveDraft={draft => drafts.current.set(scrollKey, draft)} onPreview={setPreview} onSettings={onSettings} onSent={sent} /></div>}
     {preview && <AttachmentPreview file={preview} platform={state.platform} channel={channel} notify={notify} onClose={() => setPreview(undefined)} />}
     {handoff && <Handoff attachments={[...selected.values()]} state={state} channel={channel} notify={notify} reload={reload} onClose={() => setHandoff(false)} onComplete={id => {setHandoff(false); setSelected(new Map()); onOpenWork?.(id);}} onNewWork={onNewWork ? attachments => {onNewWork(attachments); setHandoff(false);} : undefined} />}
   </section>;

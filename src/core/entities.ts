@@ -18,6 +18,7 @@ interface Registry {
 export interface EntityStore {
   store: Storage;
   nexus: Nexus;
+  hasRunningProcesses?(): boolean;
   close(): void | Promise<void>;
 }
 
@@ -119,6 +120,16 @@ export class EntityHost {
     return this.serial.run(async () => {
       if (expectedId && this.active?.entity.id !== expectedId) throw new Error('个体已切换，请重新选择备份');
       await this.detach(false, activeRestoreError);
+      this.closed = true;
+      this.listeners.clear();
+    });
+  }
+
+  closeForUpdate(): Promise<void> {
+    return this.serial.run(async () => {
+      if (this.closed) throw new Error('Nexus 正在关闭');
+      if (this.active?.hasRunningProcesses?.()) throw new Error('后台命令仍在运行，请先等待命令完成或停止命令，再更新。');
+      await this.detach(false, '有任务正在运行或等待处理，请先暂停或结束任务，再更新。');
       this.closed = true;
       this.listeners.clear();
     });

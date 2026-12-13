@@ -1,5 +1,7 @@
 import { useId, useRef, useState } from "react";
 import type { PanelProps } from "./shared.js";
+import { UpdateButton } from "./updates.js";
+import { BUILTIN_FRONTEND_ID } from "../../frontend-host/types.js";
 import { Providers } from "./providers.js";
 import { RuntimeSettings, PermissionRules, Projects } from "./runtime.js";
 import { McpSettings, Skills } from "./integrations.js";
@@ -27,7 +29,10 @@ export function SettingsPanel(props: PanelProps & { open: boolean }) {
   ];
   return (
     <main className="page settings-page" ref={page}>
-      <h1 className="settings-title">设置</h1>
+      <header className="settings-title workbench-dialog-head">
+        <h1>设置</h1>
+        {props.host.pack.id === BUILTIN_FRONTEND_ID && <UpdateButton channel={props.host.channel} />}
+      </header>
       <nav className="settings-navigation" aria-label="设置分区">
         {sections.map((section) => <button type="button" key={section.id}
           aria-pressed={active === section.id} aria-controls={`${id}-${section.id}`}

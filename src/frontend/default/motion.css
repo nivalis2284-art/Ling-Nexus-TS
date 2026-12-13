@@ -1,0 +1,424 @@
+/* ==========================================================================
+   NEXUS DEFAULT WORKBENCH — CHOREOGRAPHED BIDIRECTIONAL MOTION LANGUAGE
+   Deliberate fluid easing · Staggered waves · Pure translate+opacity swaps
+   ========================================================================== */
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.85); opacity: 0.55; }
+  75% { transform: scale(2.25); opacity: 0; }
+  100% { transform: scale(2.25); opacity: 0; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-out-up {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+@keyframes slide-from-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slide-to-left {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-18px); }
+}
+
+@keyframes slide-from-left {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes slide-to-right {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(18px); }
+}
+
+@keyframes emblem-bloom {
+  from { opacity: 0; transform: scale(0.78) translateY(10px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes title-swap {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dialog-card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes dialog-card-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes backdrop-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes sheet-in {
+  from { transform: translateY(102%); }
+  to { transform: translateY(0); }
+}
+
+@keyframes sheet-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(104%); }
+}
+
+@keyframes popover-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.955); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes popover-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(8px) scale(0.965); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-10px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-8px) scale(0.96); }
+}
+
+@keyframes toast-in-mobile {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.95); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+
+@keyframes toast-out-mobile {
+  from { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -8px) scale(0.96); }
+}
+
+/* Bidirectional View & Panel Swaps (Pure translate + opacity, zero scale recoil) */
+.swap-enter-fade, .enter { animation: rise-in 400ms var(--ease-fluid) both; }
+.swap-enter-forward { animation: slide-from-right 420ms var(--ease-fluid) both; }
+.swap-enter-back { animation: slide-from-left 420ms var(--ease-fluid) both; }
+
+.swap-leave, .leave { pointer-events: none; }
+.swap-leave-fade, .leave { animation: fade-out-up 240ms var(--ease-exit) both; }
+.swap-leave-forward { animation: slide-to-left 240ms var(--ease-exit) both; }
+.swap-leave-back { animation: slide-to-right 240ms var(--ease-exit) both; }
+
+/* Header Title Pulse */
+.title-entering { animation: title-swap 340ms var(--ease-fluid) both; }
+
+/* Staggered Choreography Waves */
+.stagger-wave > * {
+  animation: rise-in 480ms var(--ease-fluid) both;
+}
+.stagger-wave.stagger-forward > * {
+  animation-name: slide-from-right;
+  animation-duration: 420ms;
+}
+.stagger-wave.stagger-back > * {
+  animation-name: slide-from-left;
+  animation-duration: 420ms;
+}
+.stagger-wave > :nth-child(1) { animation-delay: 0ms; }
+.stagger-wave > :nth-child(2) { animation-delay: 55ms; }
+.stagger-wave > :nth-child(3) { animation-delay: 110ms; }
+.stagger-wave > :nth-child(4) { animation-delay: 165ms; }
+.stagger-wave > :nth-child(5) { animation-delay: 220ms; }
+.stagger-wave > :nth-child(6) { animation-delay: 270ms; }
+.stagger-wave > :nth-child(n+7) { animation-delay: 315ms; }
+
+.stagger-grid > * {
+  animation: rise-in 480ms var(--ease-fluid) both;
+}
+.stagger-grid > :nth-child(1) { animation-delay: 40ms; }
+.stagger-grid > :nth-child(2) { animation-delay: 100ms; }
+.stagger-grid > :nth-child(3) { animation-delay: 160ms; }
+.stagger-grid > :nth-child(4) { animation-delay: 220ms; }
+.stagger-grid > :nth-child(5) { animation-delay: 280ms; }
+.stagger-grid > :nth-child(n+6) { animation-delay: 330ms; }
+
+/* Empty Hero Emblem Bloom */
+.empty-orb {
+  animation: emblem-bloom 620ms var(--ease-spring) both;
+}
+
+/* Smooth CSS Grid-Row Accordions (Thinking, Tool Timeline, Disclosures) */
+.accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 380ms var(--ease-fluid),
+    opacity 260ms var(--ease-fluid);
+}
+.accordion-body.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.accordion-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+.accordion-inner > * {
+  transform: translateY(-6px);
+  transition: transform 360ms var(--ease-fluid);
+}
+.accordion-body.open .accordion-inner > * {
+  transform: translateY(0);
+}
+.chev {
+  transition: transform 340ms var(--ease-fluid), color var(--dur-fast) ease;
+}
+[aria-expanded="true"] .chev {
+  transform: rotate(180deg);
+  color: var(--iris-600);
+}
+
+/* Shared Horizontal Sliding Pill */
+.has-slider { position: relative; }
+.has-slider > button { position: relative; z-index: 1; }
+.sliding-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 7px;
+  background: var(--canvas);
+  border: 1px solid rgba(40, 34, 78, 0.08);
+  box-shadow: 0 1px 3px rgba(24, 20, 48, 0.07);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 420ms var(--ease-fluid),
+    width 420ms var(--ease-fluid),
+    opacity 220ms ease;
+}
+.sliding-pill.ready { opacity: 1; }
+.sliding-pill.no-anim { transition: none !important; }
+
+/* Sidebar Floating Active Pill (Glides smoothly behind active nav item!) */
+.nav-rail-track { position: relative; }
+.nav-active-pill {
+  position: absolute;
+  left: 0;
+  right: 2px;
+  top: 0;
+  height: 36px;
+  border-radius: var(--r-md);
+  background: var(--canvas);
+  box-shadow: 0 1px 3px rgba(24, 20, 48, 0.06), 0 4px 10px -4px rgba(52, 40, 120, 0.08);
+  border: 1px solid var(--line);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition:
+    transform 420ms var(--ease-fluid),
+    height 380ms var(--ease-fluid),
+    opacity 220ms ease;
+}
+.nav-active-pill::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--iris-500);
+}
+.nav-active-pill.ready { opacity: 1; }
+.nav-active-pill.no-anim { transition: none !important; }
+
+/* Living Telemetry: Active Running Radar Pulse & Smooth Context Progress */
+.work-status-dot { position: relative; }
+.work-status-dot[data-status="running"] { background: var(--iris-500); }
+.work-status-dot[data-status="running"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--iris-400);
+  opacity: 0.45;
+  animation: pulse-ring 2s var(--ease-fluid) infinite;
+}
+.ctx-ring-progress {
+  transition: stroke-dashoffset 760ms var(--ease-fluid), stroke 300ms ease;
+}
+.context-meter-track > span {
+  transition: width 700ms var(--ease-fluid);
+}
+
+/* Tactile Micro-Motion on Interactive Controls */
+.button, .icon-button, .conversation-send {
+  transition:
+    background var(--dur-fast) var(--ease-fluid),
+    border-color var(--dur-fast) var(--ease-fluid),
+    color var(--dur-fast) var(--ease-fluid),
+    box-shadow var(--dur-fast) var(--ease-fluid),
+    transform 180ms var(--ease-spring),
+    opacity var(--dur-fast) ease;
+}
+.button:active:not(:disabled) { transform: scale(0.97); }
+.icon-button:active:not(:disabled) { transform: scale(0.91); }
+.conversation-send:hover:not(:disabled) { transform: scale(1.05); box-shadow: 0 4px 12px rgba(101, 80, 221, 0.28); }
+.conversation-send:active:not(:disabled) { transform: scale(0.93); }
+
+/* Centered Floating Scroll-to-Bottom Pill Motion */
+.conversation-scroll-bottom {
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 280ms var(--ease-fluid),
+    transform 340ms var(--ease-spring),
+    border-color var(--dur-fast) ease,
+    background var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+.conversation-scroll-bottom.is-shown {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+  pointer-events: auto;
+}
+.conversation-scroll-bottom.is-shown:hover {
+  transform: translate(-50%, -2px) scale(1.02);
+}
+.conversation-scroll-bottom.is-shown:active {
+  transform: translate(-50%, 0) scale(0.96);
+}
+
+/* Message Actions Smooth Reveal */
+.conversation-message-actions {
+  transition: opacity 220ms var(--ease-fluid), transform 260ms var(--ease-fluid);
+}
+
+/* Shortcuts & Model Popover Smooth Entrance / Exit */
+.conversation-shortcuts {
+  transform-origin: bottom left;
+  opacity: 0;
+  transform: translateY(8px) scale(0.96);
+  transition: opacity 200ms var(--ease-fluid), transform 260ms var(--ease-spring);
+}
+.conversation-shortcuts.is-shown {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.conversation-shortcuts.is-leaving {
+  opacity: 0;
+  transform: translateY(6px) scale(0.97);
+  pointer-events: none;
+  transition: opacity 180ms var(--ease-exit), transform 190ms var(--ease-exit);
+}
+
+.plugin-result {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 220ms var(--ease-fluid), transform 260ms var(--ease-fluid);
+}
+.plugin-result.is-shown { opacity: 1; transform: translateY(0); }
+.plugin-result.is-leaving { opacity: 0; transform: translateY(4px); pointer-events: none; }
+
+/* Smooth Delivery & Undo Bar Entrances */
+.conversation-delivery {
+  animation: rise-in 240ms var(--ease-fluid) both;
+}
+.conversation-live-turn {
+  animation: rise-in 320ms var(--ease-fluid) both;
+}
+.conversation-undo-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 280ms var(--ease-fluid), opacity 220ms var(--ease-fluid);
+}
+.conversation-undo-wrap.is-shown {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.conversation-undo-wrap > .conversation-undo-bar {
+  overflow: hidden;
+  min-height: 0;
+}
+
+dialog.conversation-model-panel[open] {
+  transform-origin: bottom right;
+  animation: popover-in 320ms var(--ease-spring) both;
+}
+dialog.conversation-model-panel[open].leave {
+  animation: popover-out 200ms var(--ease-exit) both;
+}
+dialog.conversation-model-panel::backdrop {
+  background: transparent;
+}
+
+/* Dialog Desktop Spring & Mobile Bottom Sheet + Symmetric Backdrop Fade */
+.workbench-dialog[open], .conversation-modal[open] {
+  animation: dialog-card-in 380ms var(--ease-fluid) both;
+}
+.workbench-dialog[open].leave, .conversation-modal[open].leave {
+  animation: dialog-card-out 240ms var(--ease-exit) both;
+}
+.workbench-dialog[open]::backdrop, .conversation-modal[open]::backdrop {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: backdrop-in 280ms var(--ease-fluid) both;
+}
+.workbench-dialog[open].leave::backdrop, .conversation-modal[open].leave::backdrop {
+  animation: backdrop-out 240ms var(--ease-exit) both;
+}
+
+/* Toast Symmetric Enter & Exit */
+.workspace-toast {
+  animation: toast-in 340ms var(--ease-spring) both;
+}
+.workspace-toast.is-leaving {
+  animation: toast-out 240ms var(--ease-exit) both;
+  pointer-events: none;
+}
+
+@media (max-width: 860px) {
+  .workspace-toast {
+    animation: toast-in-mobile 340ms var(--ease-spring) both;
+  }
+  .workspace-toast.is-leaving {
+    animation: toast-out-mobile 240ms var(--ease-exit) both;
+  }
+  .workbench-dialog[open], .conversation-modal[open], dialog.conversation-model-panel[open] {
+    animation: sheet-in 400ms var(--ease-fluid) both;
+  }
+  .workbench-dialog[open].leave, .conversation-modal[open].leave, dialog.conversation-model-panel[open].leave {
+    animation: sheet-out 240ms var(--ease-exit) both;
+  }
+  dialog.conversation-model-panel[open]::backdrop {
+    background: var(--scrim);
+    animation: backdrop-in 280ms var(--ease-fluid) both;
+  }
+  dialog.conversation-model-panel[open].leave::backdrop {
+    animation: backdrop-out 240ms var(--ease-exit) both;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

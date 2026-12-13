@@ -10,6 +10,16 @@
   margin: 0 0 var(--space-6);
 }
 
+.update-notes {
+  min-width: 0;
+  max-height: 35dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  border-radius: var(--r-ctrl);
+  background: var(--canvas);
+}
+
 .settings-navigation {
   display: flex;
   flex-wrap: wrap;
@@ -261,8 +271,9 @@
   flex: none;
 }
 
-.settings-plugin-item span {
+.settings-plugin-item > span {
   display: grid;
+  gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -283,3 +294,8 @@
     grid-column: auto;
   }
 }
+
+/* The sample frontends share Skills but supply their own palette. */
+:where(body:not(:has(.shell))) .p2-toggle {width:42px;height:24px;border-radius:14px;background:var(--raised);border:1px solid var(--border);padding:2px}
+:where(body:not(:has(.shell))) .p2-toggle::after {content:"";display:block;background:var(--text);width:18px;height:18px;border-radius:50%;transition:transform .36s ease}
+:where(body:not(:has(.shell))) .p2-toggle[aria-checked=true]::after {transform:translateX(18px);background:var(--accent)}

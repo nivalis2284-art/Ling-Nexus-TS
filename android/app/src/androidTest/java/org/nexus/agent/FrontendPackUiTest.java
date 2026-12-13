@@ -232,6 +232,7 @@ public class FrontendPackUiTest {
             waitFor(web, "document.querySelector('.workbench').dataset.sidebar === 'open'");
         }
         click(web, "设置");
+        waitFor(web, "!!document.querySelector('.settings-navigation')?.offsetHeight");
         click(web, "界面");
         waitFor(web, "document.querySelector('.settings-page')?.innerText.includes('界面与前端包')");
     }

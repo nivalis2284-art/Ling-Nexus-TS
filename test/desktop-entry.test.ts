@@ -237,7 +237,26 @@ test('desktop CLI serves authenticated streaming conversation, plugins and owner
       id: 'fixture', protocol: 'openai_chat_completions', baseUrl: `http://127.0.0.1:${address.port}/v1`,
       model: 'fixture-model', contextWindow: 32768, maxOutputTokens: 1024, capabilities: {tools: true},
     }});
-    await call(instance, 'plugin.install', {sampleId: 'memory'});
+    await call(instance, 'plugin.install', {package: {
+      manifest: {
+        id: 'memory', name: 'Memory Fixture', version: '1', capabilities: ['config.get', 'store.get', 'store.list', 'store.set'],
+        fields: [{key: 'identity', label: '身份', type: 'text'}],
+        pages: [{id: 'library', title: 'Notes', records: {listTool: 'list_notes', readTool: 'read_note', createTool: 'create_note'}}],
+        prompts: {identity: 'identity', recall: 'recall'},
+        tools: [
+          {name: 'create_note', handler: 'create', description: 'create', inputSchema: {type: 'object', properties: {note: {type: 'string'}}}, readOnly: false, mutatesWorkspace: false},
+          {name: 'list_notes', handler: 'list', description: 'list', inputSchema: {type: 'object'}, readOnly: true, mutatesWorkspace: false},
+          {name: 'read_note', handler: 'read', description: 'read', inputSchema: {type: 'object', properties: {id: {type: 'string'}}}, readOnly: true, mutatesWorkspace: false},
+        ],
+      },
+      source: `globalThis.nexusPlugin={
+        identity:(_,h)=>h['config.get']({key:'identity'}),
+        async recall(_,h){const rows=await h['store.list']({prefix:'note:'});return rows.map(([,v])=>v.note).join('\\n');},
+        async create(i,h){const id='note:'+Date.now();await h['store.set']({key:id,value:{note:i.note}});return {id};},
+        async list(_,h){const rows=await h['store.list']({prefix:'note:'});return {records:rows.map(([id,v])=>({id,kind:'note',at:1,excerpt:v.note})),nextOffset:null};},
+        async read(i,h){const v=await h['store.get']({key:i.id});return {text:v?.note??'',nextCursor:null};}
+      };`,
+    }});
     await call(instance, 'plugin.configure', {id: 'memory', config: {identity: 'Fixture identity'}});
     await call(instance, 'plugin.install', {sampleId: 'web'});
     await call(instance, 'plugin.enable', {id: 'web', enabled: false});
@@ -278,6 +297,7 @@ test('desktop CLI serves authenticated streaming conversation, plugins and owner
     assert.ok(['sandbox_code', 'web_read', 'write', 'ask_owner'].every(name => requests[0].tools.some(tool => tool.function.name === name)));
     assert.ok(requests.at(-1)?.messages.some(message => message.role === 'tool' && message.tool_call_id === 'question-1' && message.content?.includes('Yes.')));
 
+    await call(instance, 'plugin.records', {id: 'memory', pageId: 'library', action: 'create', args: {note: 'Fixture manual note'}});
     await stream.close();
     stream = undefined;
     const oldToken = instance.token;
@@ -302,7 +322,11 @@ test('desktop CLI serves authenticated streaming conversation, plugins and owner
     await call(instance, 'input', {text: 'Recall the fixture.'});
     await runState(instance, run => run.status === 'idle' && run.history.some(item => item.role === 'assistant' && item.text === 'Restored memory seen.'));
     assert.equal(requests.length, publicWeb ? 7 : 6);
-    assert.ok(requests.at(-1)?.messages.some(message => message.role === 'system' && message.content?.includes('Run the local fixture.')));
+    const resumed = requests.at(-1)!.messages;
+    const remembered = resumed.filter(item => item.role === 'system').map(item => item.content).join('\n');
+    assert.match(remembered, /Fixture manual note/);
+    assert.doesNotMatch(remembered, /Run the local fixture\./);
+    assert.equal(resumed.filter(item => item.role === 'user' && item.content?.includes('Run the local fixture.')).length, 1);
     other = await startDesktop(join(home, 'other-instance'));
     assert.ok(other.token !== oldToken, 'Different data directories should use separate sessions');
     assert.equal((await fetch(`${other.base}/api/call`, {
@@ -426,10 +450,27 @@ test('legacy SQLite migrates into one entity and switches, backs up, and deletes
     const secret = () => call<string>(client, 'provider.secret', {id: 'shared'});
     assert.equal(await secret(), 'shared-key');
 
-    for (const id of ['memory', 'followup', 'web']) await call(client, 'plugin.install', {sampleId: id});
+    const notesPack = {
+      manifest: {
+        id: 'notes', name: 'Notes', version: '1', capabilities: ['store.get', 'store.list', 'store.set'],
+        pages: [{id: 'library', title: 'Notes', records: {listTool: 'list_notes', readTool: 'read_note', createTool: 'create_note'}}],
+        tools: [
+          {name: 'create_note', handler: 'create', description: 'create', inputSchema: {type: 'object', properties: {note: {type: 'string'}}}, readOnly: false, mutatesWorkspace: false},
+          {name: 'list_notes', handler: 'list', description: 'list', inputSchema: {type: 'object'}, readOnly: true, mutatesWorkspace: false},
+          {name: 'read_note', handler: 'read', description: 'read', inputSchema: {type: 'object', properties: {id: {type: 'string'}}}, readOnly: true, mutatesWorkspace: false},
+        ],
+      },
+      source: `globalThis.nexusPlugin={
+        async create(i,h){const id='note:'+Date.now();await h['store.set']({key:id,value:{note:i.note}});return {id};},
+        async list(_,h){const rows=await h['store.list']({prefix:'note:'});return {records:rows.map(([id,v])=>({id,kind:'note',at:1,excerpt:v.note})),nextOffset:null};},
+        async read(i,h){const v=await h['store.get']({key:i.id});return {text:v?.note??'',nextCursor:null};}
+      };`,
+    };
+    await call(client, 'plugin.install', {package: notesPack});
+    for (const id of ['followup', 'web']) await call(client, 'plugin.install', {sampleId: id});
     const record = (id: string, pageId: string, action: string, args = {}) =>
       call<{records: unknown[]}>(client, 'plugin.records', {id, pageId, action, args});
-    await record('memory', 'library', 'create', {note: 'Only A remembers oolong'});
+    await record('notes', 'library', 'create', {note: 'Only A remembers oolong'});
     await record('followup', 'plans', 'create', {topic: 'Only A reminder', at: now + 3_600_000});
     await call(client, 'plugin.configure', {id: 'web', config: {}, secrets: {brave_api_key: 'private-to-A'}});
     await call(client, 'instructions.save', {text: 'Only A instructions', enabled: true});
@@ -458,13 +499,13 @@ test('legacy SQLite migrates into one entity and switches, backs up, and deletes
     assert.equal(afterSwitch.runs[0].title, '青禾');
     assert.deepEqual(afterSwitch.runs[0].history, []);
     assert.equal(afterSwitch.runs.length, 1);
-    assert.deepEqual(afterSwitch.plugins, []);
+    assert.deepEqual(afterSwitch.plugins.map(p => p.manifest.id).sort(), ['followup', 'web']);
     assert.doesNotMatch(afterSwitch.settings.principles, /legacy principle|Only A instructions/);
     assert.notEqual(afterSwitch.settings.workspace, ownWorkspace);
     assert.equal(afterSwitch.settings.mode, 'ask');
     assert.equal(await secret(), 'shared-key');
-    for (const id of ['memory', 'followup', 'web']) await call(client, 'plugin.install', {sampleId: id});
-    assert.deepEqual((await record('memory', 'library', 'list')).records, []);
+    await call(client, 'plugin.install', {package: notesPack});
+    assert.deepEqual((await record('notes', 'library', 'list')).records, []);
     assert.deepEqual((await record('followup', 'plans', 'list')).records, []);
     assert.equal(await call(client, 'plugin.secret', {id: 'web', key: 'brave_api_key'}), null);
     await call(client, 'provider.model.remove', {kind: 'model', id: 'deleted-later'});
@@ -483,7 +524,7 @@ test('legacy SQLite migrates into one entity and switches, backs up, and deletes
     const pausedWork = restoredA.runs.find(run => run.id === work.id);
     assert.equal(pausedWork?.status, 'paused');
     assert.equal(pausedWork?.modelId, undefined);
-    assert.match(JSON.stringify(await record('memory', 'library', 'list')), /Only A remembers oolong/);
+    assert.match(JSON.stringify(await record('notes', 'library', 'list')), /Only A remembers oolong/);
     assert.match(JSON.stringify(await record('followup', 'plans', 'list')), /Only A reminder/);
     assert.equal(await call(client, 'plugin.secret', {id: 'web', key: 'brave_api_key'}), 'private-to-A');
     assert.match(await call<string>(client, 'data.export', {id: aId, includeCredentials: true}), /private-to-A/);

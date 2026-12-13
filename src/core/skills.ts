@@ -18,7 +18,7 @@ interface SkillDescription {
 
 interface CatalogSkill extends SkillDescription {
   id: string;
-  source: 'personal' | 'workspace' | 'plugin';
+  source: 'builtin' | 'personal' | 'workspace' | 'plugin';
   editable: boolean;
   content?: string;
   resources?: Record<string, string>;
@@ -51,7 +51,32 @@ export class Skills {
     private readonly store: Storage,
     private readonly plugins: () => Array<{pluginId: string; skill: PackagedSkill}>,
     private readonly files?: DiskSkills,
+    private readonly builtins: readonly PackagedSkill[] = [],
   ) {}
+
+  validate(input: Input): {name: string; description: string; when?: string; content: string; resources?: Record<string, string>} {
+    const name = nonempty(input.name, '技能名称');
+    const fields = metadata({...input, name, description: input.description ?? '个人技能'});
+    const content = nonempty(input.content, '技能正文');
+    let resources: Record<string, string> | undefined;
+    if (input.resources !== undefined) {
+      const entries = Object.entries(object(input.resources, '技能资源'));
+      resources = Object.fromEntries(entries.map(([path, value]) => {
+        if (path === 'SKILL.md' || !skillResourcePath(path)) throw new Error('技能资源须为技能目录内的相对路径');
+        return [path, string(value, '技能文本资源')];
+      }));
+    }
+    return {...fields, content, resources};
+  }
+
+  private disabledKey(id: string, workspace: string) {
+    return 'disabled-skill:' + JSON.stringify([id.startsWith('workspace:') ? workspace : '', id]);
+  }
+
+  async enable(workspace: string, id: string, enabled: boolean) {
+    if (!(await this.catalog(workspace, undefined, true)).some(item => item.id === id)) throw new Error('找不到技能');
+    await this.store.set([[this.disabledKey(id, workspace), enabled ? null : 'true']]);
+  }
 
   async save(input: Input): Promise<void> {
     const name = nonempty(input.name, '技能名称');
@@ -71,14 +96,14 @@ export class Skills {
 
   async remove(name: string): Promise<void> {
     if (!await get(this.store, skillKey(name))) throw new Error('找不到可删除的个人技能');
-    await this.store.set([[skillKey(name), null]]);
+    await this.store.set([[skillKey(name), null], [this.disabledKey('personal:' + name, ''), null]]);
   }
 
-  async views(workspace: string, signal?: AbortSignal) {
-    const catalog = await this.catalog(workspace, signal);
+  async views(workspace: string, signal?: AbortSignal, includeDisabled = false) {
+    const catalog = await this.catalog(workspace, signal, includeDisabled);
     signal?.throwIfAborted();
-    return catalog.map(({id, name, description, when, source, editable, content}) => ({
-      id, name, description, when, source, editable, ...(editable ? {content} : {}),
+    return catalog.map(({id, name, description, when, source, editable, content, enabled}) => ({
+      id, name, description, when, source, editable, ...(includeDisabled ? {enabled} : {}), ...(editable ? {content} : {}),
     }));
   }
 
@@ -107,10 +132,13 @@ export class Skills {
       text: content.slice((current - 1) * 24_000, current * 24_000), resources: Object.keys(entry.resources ?? {})};
   }
 
-  private async catalog(workspace: string, signal?: AbortSignal): Promise<CatalogSkill[]> {
+  private async catalog(workspace: string, signal?: AbortSignal, includeDisabled = false) {
     const entries: CatalogSkill[] = (await list<PackagedSkill>(this.store, 'skill:')).map(skill => ({
       ...skill, description: skill.description ?? '个人技能', id: `personal:${skill.name}`, source: 'personal', editable: true,
     }));
+    for (const skill of this.builtins) {
+      entries.push({...skill, id: `builtin:${skill.name}`, source: 'builtin', editable: false});
+    }
     for (const {pluginId, skill} of this.plugins()) {
       entries.push({...skill, id: `plugin:${pluginId}/${skill.name}`, source: 'plugin', editable: false});
     }
@@ -121,6 +149,8 @@ export class Skills {
           editable: false, disk: {origin, folder}});
       }
     }
-    return entries;
+    const disabled = new Set((await this.store.list('disabled-skill:')).map(([key]) => key));
+    return entries.map(skill => ({...skill, enabled: !disabled.has(this.disabledKey(skill.id, workspace))}))
+      .filter(skill => includeDisabled || skill.enabled);
   }
 }

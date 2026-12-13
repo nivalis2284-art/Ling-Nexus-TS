@@ -40,6 +40,7 @@ export function androidChannel(channel: Channel): Channel {
   return {
     subscribe: listener => channel.subscribe(listener),
     call: <T = unknown>(action: string, input?: unknown, signal?: AbortSignal): Promise<T> => {
+      if (action === 'update.install') return callNative<T>('update.install', input);
       if (action === 'data.restore') return restore(input, signal) as Promise<T>;
       if (action === 'data.export') return callNative<T>('storage.export', input ?? {}, signal);
       if (action === 'attachment.export') return callNative<T>('attachment.export', input, signal);

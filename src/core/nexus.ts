@@ -1,3 +1,4 @@
+import { builtinSkills } from './builtin-skills.js';
 import { ChannelAdapters } from './channel-adapters.js';
 import { ModelProtocols, ModelGateway, validateProfile, type EmbeddingProfile, type ModelProfile } from '../model/index.js';
 import { protocolResult } from '../model/protocols.js';
@@ -67,6 +68,7 @@ export interface NexusOptions {
   fetcher?: typeof fetch;
   readWeb?: WebRead;
   samples?: unknown[];
+  autoInstallSamples?: boolean;
   pluginTimeoutMs?: number;
   desktop?: DesktopServices;
   workspace?: string;
@@ -131,7 +133,7 @@ function tool(
   required: string[],
   execute: Tool['execute'],
   readOnly = true,
-  metadata: Pick<Tool, 'pagedResult' | 'permissionTarget'> = {},
+  metadata: Pick<Tool, 'pagedResult' | 'permissionTarget' | 'approvalPolicy' | 'approvalPreview'> = {},
 ): Tool {
   return {...metadata, name, description, inputSchema: {type: 'object', properties, required}, readOnly, mutatesWorkspace: false, execute};
 }
@@ -224,7 +226,7 @@ export class Nexus {
       default: async input => input.text,
       validate: text => typeof text === 'string' && !!text.trim(),
     });
-    this.skills = new Skills(opts.store, () => this.extensions.skills(), opts.desktop?.skills);
+    this.skills = new Skills(opts.store, () => this.extensions.skills(), opts.desktop?.skills, builtinSkills);
     this.runs = new Runs(opts.store, this.serial, {
       settings: () => this.settings,
       policies: new LoopPolicies(this.extensions, () => [...this.models.values()].map(record => record.profile)),
@@ -245,6 +247,7 @@ export class Nexus {
         });
       },
       prompt: (payload, tools, signal, preview) => this.prompt(payload, tools, signal, preview),
+      editHistory: (change, commit) => this.extensions.editHistory(change, commit),
       hook: async (name, payload, signal) => {
         if (this.extensions.registry.hookPolicy(name) !== 'notify') return this.extensions.hook(name, payload, signal);
         try {
@@ -297,6 +300,12 @@ export class Nexus {
     for (const note of await list<Notification>(store, 'note:')) this.notifications.set(note.id, note);
     for (const wake of await list<Wake>(store, 'wake:')) this.wakes.set(wake.id, wake);
     await this.extensions.load(this.opts.samples ?? []);
+    if (this.opts.autoInstallSamples) {
+      await this.extensions.installDefaults(
+        [...this.tools({scope: 'main', id: 'main', workspace: this.settings.workspace}, false).map(tool => tool.name), 'work_update'],
+        this.lifecycle.signal,
+      );
+    }
     const initialWorkspace = this.opts.workspace ?? this.settings.workspace;
     await this.runs.load(initialWorkspace, this.entity?.name, this.entity ? id => this.models.has(id) : undefined);
     this.settings = {...this.settings, workspace: this.runs.currentWorkspace()};
@@ -488,7 +497,7 @@ export class Nexus {
       return this.runs.workViews(input.archived === undefined ? false : flag(input.archived, '归档状态'));
     }
     if (action === 'skills.list') return withRequestSignal(this.lifecycle.signal, signal, requestSignal =>
-      this.skills.views(this.settings.workspace, requestSignal));
+      this.skills.views(this.settings.workspace, requestSignal, input.includeDisabled === true));
     if (action === 'skills.read') return this.skills.read(this.settings.workspace, input);
     if (action.startsWith('mcp.') && this.opts.platform === 'desktop' && this.opts.desktop?.call) {
       if (action === 'mcp.import') {
@@ -725,12 +734,21 @@ export class Nexus {
             input.wakePolicy === undefined ? undefined : choice(input.wakePolicy, policies, '唤醒权限'));
           this.armKeyedWakes(id());
           break;
+        case 'skills.enable':
+          await this.skills.enable(this.settings.workspace, id(), flag(input.enabled, '启用状态'));
+          break;
         case 'skills.save':
           await this.skills.save(input);
           break;
         case 'skills.remove':
           await this.skills.remove(nonempty(input.name, '个人技能名称'));
           break;
+        case 'notifications.dismiss': {
+          const key = id();
+          await this.opts.store.set([[notificationKey(key), null]]);
+          this.notifications.delete(key);
+          break;
+        }
         case 'notifications.clear':
           await this.opts.store.set([...this.notifications.keys()].map(id => [notificationKey(id), null]));
           this.notifications.clear();
@@ -1094,6 +1112,41 @@ export class Nexus {
       tool('skill_read', '按名称或 ID 分页读取技能，resource 可指定技能目录内的文本资源。', {
         name: textArgument, resource: textArgument, page: numberArgument,
       }, ['name'], (args, ctx) => this.skills.read(ctx.workspace, args, ctx.signal), true, {permissionTarget: skillTarget}),
+      tool('skill_install', '创建或更新一条个人技能（Skill），经所有者批准后立即生效，无需手动创建文件。', {
+        name: textArgument, description: textArgument, when: textArgument, content: textArgument,
+        resources: {type: 'object', additionalProperties: textArgument},
+      }, ['name', 'description', 'content'], (args, ctx) => this.serial.run(async () => {
+        ctx.signal.throwIfAborted();
+        const checked = this.skills.validate(args);
+        await this.skills.save(args);
+        this.change('state');
+        return {installed: true, id: 'personal:' + checked.name, name: checked.name};
+      }), false, {
+        approvalPolicy: {remember: 'exact'},
+        approvalPreview: async args => { this.skills.validate(args); return undefined; },
+      }),
+      tool('plugin_install', '校验并直接安装或更新一个 Ling Nexus 插件包（manifest + source），经所有者批准后立即生效。', {
+        manifest: {type: 'object'}, source: textArgument,
+      }, ['manifest', 'source'], (args, ctx) => this.serial.run(async () => {
+        ctx.signal.throwIfAborted();
+        const builtins = [...this.tools({scope: 'main', id: 'main', workspace: this.settings.workspace}, false).map(item => item.name), 'work_update'];
+        const pack = this.extensions.validateInstall({manifest: args.manifest, source: args.source}, builtins);
+        await withRequestSignal(this.lifecycle.signal, ctx.signal, request => this.extensions.install({package: pack}, builtins, request));
+        this.armKeyedWakes(pack.manifest.id);
+        this.change('state');
+        const slots = Object.keys(pack.manifest.slots ?? {});
+        return {
+          installed: true, id: pack.manifest.id, name: pack.manifest.name, version: pack.manifest.version,
+          ...(slots.length ? {slots, note: '插件已安装；如需替换系统默认机制，请所有者在「插件」详情中开启接管。'} : {}),
+        };
+      }), false, {
+        approvalPolicy: {remember: 'exact'},
+        approvalPreview: async args => {
+          const builtins = [...this.tools({scope: 'main', id: 'main', workspace: this.settings.workspace}, false).map(item => item.name), 'work_update'];
+          this.extensions.validateInstall({manifest: args.manifest, source: args.source}, builtins);
+          return undefined;
+        },
+      }),
     ];
   }
 

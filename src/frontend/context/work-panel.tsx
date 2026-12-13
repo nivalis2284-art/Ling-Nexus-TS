@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import * as React from 'react';
 import { Archive, ArrowLeft, Pause, Play, Plus, Square, Trash2 } from 'lucide-react';
 import type { RequestView, RunView, WorkStep } from '../../core/types.js';
@@ -86,7 +87,7 @@ function WorkDetail({props, run, children, childrenLoading, childrenError, reloa
 }): React.ReactElement {
   const [busy, setBusy] = React.useState(false);
   const control = async (action: 'pause' | 'resume' | 'stop') => {
-    if (action === 'resume' && run.uncertainOutcome && !window.confirm('上次工具操作的结果未知。请先核实它是否已产生影响。确认已经核实并继续吗？')) return;
+    if (action === 'resume' && run.uncertainOutcome && !await confirmAction('上次工具操作的结果未知。请先核实它是否已产生影响。确认已经核实并继续吗？')) return;
     setBusy(true);
     await perform(props, 'run.control', {runId: run.id, action, ...(action === 'resume' && run.uncertainOutcome ? {acknowledgeUnknown: true} : {})},
       action === 'pause' ? '工作已暂停。' : action === 'resume' ? '工作已继续。' : run.canResume === undefined ? '工作已停止。' : '工作已停止，你的排队消息会保留。');
@@ -94,7 +95,7 @@ function WorkDetail({props, run, children, childrenLoading, childrenError, reloa
   };
   const manage = async (action: 'run.archive' | 'run.remove') => {
     const remove = action === 'run.remove';
-    if (remove && !window.confirm(`删除“${run.title}”及其工作记录？`)) return;
+    if (remove && !await confirmAction(`删除“${run.title}”及其工作记录？`)) return;
     const finishRemoval = remove ? props.onRemovingWork?.(run.id) : undefined;
     setBusy(true);
     if (await perform(props, action, {runId: run.id}, remove ? '工作已删除。' : '工作已归档。')) {

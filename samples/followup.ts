@@ -22,7 +22,7 @@ function tool(name: string, handler: string, description: string, fields: object
 }
 
 export const manifest: PluginManifest = {
-  id: 'followup', name: '定时跟进与提醒', version: '1.1.0',
+  id: 'followup', name: '定时任务', version: '1.1.0',
   capabilities: ['store.get', 'store.list', 'store.set', 'wake.schedule'],
   hooks: {on_scheduled_wake: 'due', on_restore: 'restore'},
   pages: [{

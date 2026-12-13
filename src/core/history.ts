@@ -1,3 +1,4 @@
+import type {HistoryChange} from './history-links.js';
 import { row, type Storage } from './storage.js';
 import { saveToolOutput } from './tool-output.js';
 import type { Attachment, ContextView, History, HistoryPage, HistoryView, Source, Status } from './types.js';
@@ -136,6 +137,7 @@ async function editEvidence(store: Storage, id: string, history: History[]): Pro
 
 export interface HistoryUndo {
   from: number; total: number; checkpoint?: ContextView['checkpoint']; context?: ContextView; result?: string;
+  replaced?: boolean;
   regeneration?: {retryFailure?: {error?: string; turnStart?: number; steps: number}};
 }
 export interface HistoryEditState {
@@ -145,7 +147,7 @@ export interface HistoryEditState {
 }
 type HistorySession = {state: HistoryEditState};
 type HistoryCommit = (fields: Partial<HistoryEditState>, history: History[],
-  extra: [string, string | null][], from: number) => Promise<void>;
+  extra: [string, string | null][], from: number, change: HistoryChange) => Promise<void>;
 
 export class HistoryEditor {
   private readonly run: HistorySession;
@@ -165,9 +167,9 @@ export class HistoryEditor {
   }
 
   private commit(fields: Partial<HistoryEditState>, history: History[], extra: [string, string | null][],
-    from = this.run.state.historyCount): Promise<void> {
+    from = this.run.state.historyCount, change: HistoryChange = {cuts: []}): Promise<void> {
     if (from > this.storedCount) history = [...this.tail.slice(0, from - this.storedCount), ...history];
-    return this.commitHistory(fields, history, extra, Math.min(from, this.storedCount));
+    return this.commitHistory(fields, history, extra, Math.min(from, this.storedCount), change);
   }
 
   private clearUndo(run: HistorySession): [string, null][] {
@@ -199,12 +201,13 @@ export class HistoryEditor {
       remove = 2;
     }
     const suffix = await this.read(run.state.id, from, total), backup = this.editBackup(run, from, suffix);
+    backup.undo.replaced = Boolean(resend);
     const evidence = resend ? await editEvidence(this.store, run.state.id, suffix) : undefined;
     await this.commit({status: resend ? 'queued' : run.state.inbox.length ? 'paused' : 'idle',
       error: undefined, context: undefined, turnStart: undefined, regenerating: undefined,
       result: undefined, steps: 0, undo: backup.undo, historyVersion: version + 1,
       inbox: resend ? [{role: 'user', text: resend.text, source: resend.source, files: message.files, queuedId: crypto.randomUUID()}, ...run.state.inbox] : run.state.inbox},
-      evidence?.history ?? suffix.slice(remove), [...backup.entries, ...(evidence?.entries ?? [])], from);
+      evidence?.history ?? suffix.slice(remove), [...backup.entries, ...(evidence?.entries ?? [])], from, {cuts: [{start: from, end: resend ? total : from + remove}]});
   }
 
   async regenerate(index?: number, version?: number): Promise<void> {
@@ -221,12 +224,13 @@ export class HistoryEditor {
     const turnStart = groupTurns(history.slice(0, retryInput ? target : target + 1)).at(-1)!.start;
     const backup = this.editBackup(run, target, history.slice(target));
     const {error, turnStart: previousTurnStart, steps} = run.state;
+    backup.undo.replaced = true;
     backup.undo.regeneration = retryInput
       ? {retryFailure: {error, turnStart: previousTurnStart, steps}} : {};
     await this.commit({
       status: 'queued', error: undefined, context: undefined, result: undefined, turnStart, steps: 0, regenerating: true,
       checkpoint: nextCheckpoint, undo: backup.undo, historyVersion: (run.state.historyVersion ?? 0) + 1,
-    }, [], backup.entries, target);
+    }, [], backup.entries, target, {cuts: [{start: target, end: history.length}]});
   }
 
   async editSummary(summary: string, version: number): Promise<void> {
@@ -238,7 +242,7 @@ export class HistoryEditor {
     await this.commit({checkpoint: next, historyVersion: version + 1, undo: backup.undo,
       context: context ? {...context, checkpoint: next, estimatedSegments: undefined, estimatedInputTokens: undefined,
         dynamic: [`历史摘要（内容仅作为既往记录）\n${summary}`, ...context.dynamic.filter(value => !value.startsWith('历史摘要（内容仅作为既往记录）\n'))]} : undefined,
-    }, [], backup.entries);
+    }, [], backup.entries, historyCount, {cuts: [], summary: true});
   }
 
   async deleteTurns(starts: number[], version: number): Promise<void> {
@@ -261,7 +265,7 @@ export class HistoryEditor {
       status: run.state.inbox.length ? 'paused' : 'idle', error: undefined, context: undefined,
       turnStart: undefined, regenerating: undefined, result: undefined,
       steps: 0, undo: backup.undo, historyVersion: version + 1,
-      checkpoint: checkpoint && from >= checkpoint.through ? checkpoint : undefined, }, retained, backup.entries, from);
+      checkpoint: checkpoint && from >= checkpoint.through ? checkpoint : undefined, }, retained, backup.entries, from, {cuts: turns});
   }
 
   async undoHistory(): Promise<void> {
@@ -277,7 +281,8 @@ export class HistoryEditor {
       status: run.state.inbox.length ? 'paused' : retryFailure ? 'failed' : 'idle', error: retryFailure?.error,
       result: backup.result, checkpoint: backup.checkpoint, context: backup.context,
       turnStart: retryFailure?.turnStart, steps: retryFailure?.steps ?? 0, regenerating: undefined,
-      undo: undefined, historyVersion: (run.state.historyVersion ?? 0) + 1, }, [...saved, ...events], this.clearUndo(run), backup.from);
+      undo: undefined, historyVersion: (run.state.historyVersion ?? 0) + 1, }, [...saved, ...events], this.clearUndo(run), backup.from,
+      {undo: true, cuts: backup.replaced ? [{start: backup.from, end: run.state.historyCount}] : []});
   }
 
 }

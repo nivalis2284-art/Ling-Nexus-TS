@@ -31,6 +31,7 @@ use windows_sys::Win32::{
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Message {
     Ready { login: String },
+    InstallUpdate { path: String, sha256: String },
     Failed { message: String },
     PickFolder { id: u64, initial: String },
 }
@@ -152,7 +153,7 @@ impl Backend {
         // EOF requests the same orderly shutdown as Ctrl+C in the source runner.
         drop(input);
         let handle = process.as_raw_handle();
-        let finished = unsafe { WaitForSingleObject(handle, 12_000) } == WAIT_OBJECT_0;
+        let finished = unsafe { WaitForSingleObject(handle, u32::MAX) } == WAIT_OBJECT_0;
         let mut code = 1;
         finished && unsafe { GetExitCodeProcess(handle, &mut code) } != 0 && code == 0
     }

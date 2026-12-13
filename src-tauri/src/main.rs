@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod update;
 
 use backend::{Backend, BackendOutput, FolderReply, Message, read_diagnostics, read_message, wide};
 use std::{
@@ -89,7 +90,7 @@ fn main() {
             }
         }),
         Err(error) => {
-            show_error("无法打开 Nexus", &format!("桌面窗口初始化失败：{error}"));
+            show_error("无法打开 Ling Nexus", &format!("桌面窗口初始化失败：{error}"));
             std::process::exit(1);
         }
     }
@@ -99,9 +100,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let navigation = app.handle().clone();
     let popup = app.handle().clone();
     WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
-        .title("Nexus")
+        .title("Ling Nexus")
         .on_document_title_changed(|window, title| {
-            if title == "Nexus" || title.ends_with(" — Nexus") {
+            if title == "Ling Nexus"
+                || title.ends_with(" — Ling Nexus")
+                || title == "Nexus"
+                || title.ends_with(" — Nexus")
+            {
                 let _ = window.set_title(&title);
             }
         })
@@ -160,11 +165,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
     let safe = MenuItem::with_id(app, "safe", "以安全模式打开默认界面", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出 Nexus", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 Ling Nexus", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &safe, &quit])?;
     TrayIconBuilder::new()
         .icon(app.default_window_icon().expect("Nexus tray icon").clone())
-        .tooltip("Nexus · 关闭窗口后继续后台运行，右键菜单可退出")
+        .tooltip("Ling Nexus · 关闭窗口后继续后台运行，右键菜单可退出")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -280,6 +285,10 @@ fn read_backend(app: AppHandle, output: BackendOutput) {
                     }
                 });
             }
+            Message::InstallUpdate { path, sha256 } => {
+                finish(&app, 0, Some((path, sha256)));
+                return;
+            }
             Message::PickFolder { id, initial } => pick_folder(&app, id, initial),
             Message::Failed { message } => {
                 report_failure(&app, message);
@@ -333,7 +342,7 @@ fn report_failure(app: &AppHandle, message: String) {
     let _ = app.run_on_main_thread(move || {
         if !handle.state::<Desktop>().exiting.load(Ordering::Acquire) {
             show_main(&handle);
-            show_error("Nexus 启动或运行失败", &message);
+            show_error("Ling Nexus 启动或运行失败", &message);
             shut_down(&handle, 1);
         }
     });
@@ -353,6 +362,10 @@ fn show_error(title: &str, message: &str) {
 }
 
 fn shut_down(app: &AppHandle, exit_code: i32) {
+    finish(app, exit_code, None);
+}
+
+fn finish(app: &AppHandle, exit_code: i32, update: Option<(String, String)>) {
     let state = app.state::<Desktop>();
     if state.exiting.swap(true, Ordering::AcqRel) {
         return;
@@ -363,7 +376,19 @@ fn shut_down(app: &AppHandle, exit_code: i32) {
     let backend = state.backend.lock().unwrap().take();
     let app = app.clone();
     thread::spawn(move || {
-        let success = backend.is_none_or(Backend::shutdown);
+        let success = backend.map_or(update.is_none(), Backend::shutdown);
+        if let Some((path, sha256)) = update {
+            if !success {
+                show_error("更新已停止", "本地服务未正常关闭，未启动安装程序。");
+            } else if let Err(error) = update::launch(&path, &sha256) {
+                show_error(
+                    "更新已停止",
+                    &format!("无法启动安装程序，请重新打开 Nexus：{error}"),
+                );
+                app.exit(1);
+                return;
+            }
+        }
         app.exit(if success { exit_code } else { 1 });
     });
 }

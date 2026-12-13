@@ -4,6 +4,13 @@ plugins {
 
 def validationDevice = providers.gradleProperty('nexusValidationDevice').orNull == 'true'
 
+def appVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def parts = appVersion.tokenize('.').collect { it.toInteger() }
+if (parts.size() != 3 || parts[1] >= 1000 || parts[2] >= 1000) {
+    throw new GradleException("Expected a stable major.minor.patch version with minor and patch below 1000")
+}
+def signingFile = System.getenv('NEXUS_KEYSTORE_PATH')
+
 android {
     namespace 'org.nexus.agent'
     compileSdk 35
@@ -12,12 +19,26 @@ android {
         applicationId 'org.nexus.agent'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+        versionName appVersion
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
+    signingConfigs {
+        if (signingFile) {
+            fixed {
+                storeFile file(signingFile)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
+        release {
+            if (signingFile) signingConfig signingConfigs.fixed
+        }
         debug {
             if (validationDevice) {
                 applicationIdSuffix '.validation'
@@ -42,10 +63,10 @@ android {
 def stageNexusAssets = tasks.register('stageNexusAssets', Sync) {
     def root = rootProject.projectDir.parentFile
     from(new File(root, 'dist/android'))
-    include 'index.html', 'main.js', 'runtime.html', 'service.js', 'host.css', 'builtin/**', 'plugins/**'
+    include 'index.html', 'k1.svg', 'main.js', 'runtime.html', 'service.js', 'host.css', 'builtin/**', 'plugins/**'
     into(layout.buildDirectory.dir('generated/nexusAssets'))
     doFirst {
-        ['dist/android/index.html', 'dist/android/main.js', 'dist/android/runtime.html', 'dist/android/service.js', 'dist/android/host.css',
+        ['dist/android/index.html', 'dist/android/k1.svg', 'dist/android/main.js', 'dist/android/runtime.html', 'dist/android/service.js', 'dist/android/host.css',
          'dist/android/builtin/entry.js', 'dist/android/builtin/style.css',
          'dist/android/plugins/_samples.json'].each {
             if (!new File(root, it).isFile()) {
@@ -61,6 +82,7 @@ def stageNexusAssets = tasks.register('stageNexusAssets', Sync) {
 tasks.named('preBuild').configure { dependsOn(stageNexusAssets) }
 
 dependencies {
+    implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     testImplementation 'junit:junit:4.13.2'

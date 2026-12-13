@@ -12,7 +12,7 @@ const providers = [mwmbl, brave, tavily, searxng];
 
 export const manifest: PluginManifest = {
   id: 'web',
-  name: '多引擎网页研究',
+  name: '网页搜索',
   version: '2.1.0',
   capabilities: ['web.read', 'secret.get', 'config.get'],
   fields: [

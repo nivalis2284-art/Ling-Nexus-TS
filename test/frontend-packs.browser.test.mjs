@@ -162,7 +162,12 @@ async function waitText(browser, text) {
 async function click(browser, find, ...args) {
   const expression = `(() => {
     const node = (${find.toString()})(...${JSON.stringify(args)});
-    if (!node || node.disabled) return null;
+    if (!node || node.disabled || node.closest('[inert],.leave')) return null;
+    if (node.closest('.shell') && node.getAnimations && [...document.getAnimations()].some(animation => {
+      const target = animation.effect?.target;
+      return target instanceof Element && target.contains(node) && animation.playState === 'running' &&
+        animation.effect.getComputedTiming().endTime < 600 && (animation.transitionProperty === 'width' || animation.transitionProperty === 'transform' || animation.animationName);
+    })) return null;
     node.scrollIntoView({block: 'center', inline: 'nearest'});
     const box = node.getBoundingClientRect();
     return box.width && box.height ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : null;
@@ -383,7 +388,7 @@ async function viewports(browser, artifacts) {
     await browser.send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: 1, mobile: false});
     for (const theme of ['light', 'dark']) {
       await browser.send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: theme}]});
-      await delay(250);
+      await delay(450);
       const state = await evaluate(browser, () => {
         const rect = node => {
           if (!node) return null;
@@ -398,7 +403,7 @@ async function viewports(browser, artifacts) {
         }
         if (!background) background = getComputedStyle(document.body).backgroundColor;
         return {width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth,
-          dark: matchMedia('(prefers-color-scheme: dark)').matches, background,
+          framed: !!document.querySelector('.shell'), dark: matchMedia('(prefers-color-scheme: dark)').matches, background,
           composer: rect(document.querySelector('textarea[aria-label="消息"]')),
           sidebar: rect(document.querySelector('.sidebar-slot')), stage: rect(stage),
           navigationButton: rect(document.querySelector('button[aria-label="打开侧栏"]'))};
@@ -413,14 +418,19 @@ async function viewports(browser, artifacts) {
         problems.push(`${label} ${theme} message composer is outside the viewport: ${JSON.stringify(box)}`);
       }
       if (label === 'desktop' && (!state.sidebar || state.sidebar.width < 160 || state.sidebar.width > 360 ||
-          !state.stage || state.stage.left < 160 || state.stage.height < height - 8)) {
+          !state.stage || state.stage.left < 160 || state.stage.height < height - (state.framed ? 22 : 8))) {
         problems.push(`${label} ${theme} workspace does not have a full-height sidebar and stage`);
       }
       if (label === 'mobile' && (!state.stage || state.stage.left > 4 || !state.navigationButton ||
           state.navigationButton.top < 0 || state.navigationButton.bottom > height)) {
         problems.push(`${label} ${theme} workspace or navigation control is outside the mobile viewport`);
       }
-      await checkBadges(browser, '.entity-trigger .entity-badge');
+      if (await evaluate(browser, () => !!document.querySelector('.shell'))) {
+        assert(await evaluate(browser, () => {
+          const name = document.querySelector('.entity-chip-mini');
+          return !!name?.textContent && getComputedStyle(name).borderWidth === '0px' && document.querySelector('.brand-emblem img')?.naturalWidth > 0;
+        }), 'K1 and unframed entity name');
+      } else await checkBadges(browser, '.entity-trigger .entity-badge');
       backgrounds[theme] = state.background;
     }
     if (backgrounds.light === backgrounds.dark) problems.push(`${label} light and dark themes use the same workspace background (${backgrounds.light})`);
@@ -503,9 +513,9 @@ try {
 
   assert.deepEqual(await evaluate(browser, () => [
     document.querySelector('.stage-title')?.textContent, document.querySelector('.sidebar-main button')?.textContent,
-    document.querySelector('.conversation-empty .entity-badge')?.textContent,
+    document.querySelector('.entity-trigger .entity-chip-mini')?.textContent,
     document.querySelector('textarea[aria-label="消息"]')?.placeholder, document.title,
-  ]), ['小墨', '小墨', '小', '给 小墨 发消息…', '小墨 — Nexus']);
+  ]), ['主交流', '主交流', '小墨', '给 小墨 发消息…', '小墨 — Ling Nexus']);
   await openSettings(browser, '服务商与模型');
   await fill(browser, '提供商名称', '本地测试服务');
   await fill(browser, '接口地址', `http://127.0.0.1:${address.port}/v1`);
@@ -532,7 +542,7 @@ try {
   assert(observations.list.length >= 2 && observations.list.every(item => item.authorization === 'Bearer browser-e2e-key'));
   console.log('Provider settings, saved credentials and model listing passed.');
 
-  await clickButton(browser, '小墨');
+  await clickButton(browser, '返回工作台');
   await click(browser, () => document.querySelector('textarea[aria-label="消息"]'));
   await browser.send('Input.insertText', {text: '请修改 fixture.txt 并报告结果。'});
   await clickButton(browser, '发送');
@@ -631,9 +641,13 @@ try {
     return box && {left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width};
   });
   await clickButton(browser, '关闭右侧抽屉');
+  await openSettings(browser);
+  await clickButton(browser, '跟随系统');
+  await clickButton(browser, '返回工作台');
+  await waitText(browser, '主交流');
   const visualProblems = await viewports(browser, artifacts);
   if (strayZero) visualProblems.push('An empty attachment array renders a stray 0 under the user message');
-  if (!desktopDrawer || desktopDrawer.width < 300 || desktopDrawer.width > 550 || desktopDrawer.left < 800 || Math.abs(desktopDrawer.right - 1440) > 1) {
+  if (!desktopDrawer || desktopDrawer.width < 300 || desktopDrawer.width > 550 || desktopDrawer.left < 800 || Math.abs(desktopDrawer.right - 1429) > 1) {
     visualProblems.push(`desktop context drawer is not on the right side: ${JSON.stringify(desktopDrawer)}`);
   }
 
@@ -792,88 +806,74 @@ try {
   console.log('Removing the frontend pack revoked its static asset route.');
 
   await browser.send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-  await chooseFile(browser, join(root, 'dist/frontends/nexus-lingyu.zip'));
-  await waitText(browser, '灵玉 / 星枢');
-  await selectPack(browser, '灵玉 / 星枢');
-  await waitFor('Lingyu ZIP mounted', () => evaluate(browser, () =>
-    document.documentElement.dataset.lingyu === 'jade' && Boolean(document.querySelector('textarea[aria-label="消息"]'))));
-  await ensureSidebar(browser);
-  await click(browser, () => document.querySelector('.lingyu-choice button:last-child'));
-  await waitFor('star palette selected', () => evaluate(browser, () => document.documentElement.dataset.lingyu === 'star'));
-  await clickButton(browser, '选择模型和思考强度');
-  await click(browser, () => document.querySelector('.conversation-model-list .conversation-option'));
-  await waitFor('Lingyu model chooser closes', () => evaluate(browser, () => !document.querySelector('.conversation-model-panel[open]')));
-  await click(browser, () => document.querySelector('textarea[aria-label="消息"]'));
-  await waitFor('Lingyu composer has focus', () => evaluate(browser, () =>
-    document.activeElement === document.querySelector('textarea[aria-label="消息"]')));
-  await browser.send('Input.insertText', {text: lingyuPrompt});
-  await clickButton(browser, '发送');
-  await waitText(browser, '需要你的批准');
-  const lingyuDiff = await evaluate(browser, () => document.querySelector('.conversation-pending .added')?.textContent);
-  assert(lingyuDiff?.includes('灵玉验收'));
-  await clickButton(browser, '批准本次');
-  await waitFor('Lingyu streamed Markdown', () => evaluate(browser, () =>
-    [...document.querySelectorAll('.conversation-message.assistant strong')].some(node => node.textContent === '写入通过')));
-  assert.equal(await readFile(join(workspace, 'lingyu.txt'), 'utf8'), '灵玉验收\n');
-  await waitFor('stored Lingyu reasoning', async () => (await call(instance, 'history.list', {runId: 'main'})).messages.some(message =>
-    message.text?.includes('灵玉流式答复') && message.thinking === '核对写入结果'));
-  await waitFor('stored reply thinking control', () => evaluate(browser, () => {
-    const article = [...document.querySelectorAll('.conversation-message.assistant')].find(node =>
-      node.querySelector('.conversation-message-text')?.textContent.includes('灵玉流式答复'));
-    const toggle = article?.querySelector('.conversation-thinking button');
-    if (!toggle?.getClientRects().length) return false;
-    if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
-    return true;
-  }));
-  await waitText(browser, '核对写入结果');
-  await waitText(browser, '灵玉流式答复');
-  const demoArtifacts = join(artifacts, 'lingyu');
-  await mkdir(demoArtifacts, {recursive: true});
-  const sampleVisualProblems = await viewports(browser, demoArtifacts);
-  assert.deepEqual(sampleVisualProblems, [], sampleVisualProblems.join('\n'));
-
-  await call(instance, 'plugin.install', {sampleId: 'memory'});
-  await call(instance, 'plugin.install', {sampleId: 'compactor'});
+  await call(instance, 'plugin.install', {package: {
+    manifest: {id: 'compactor', name: '交接摘要', version: '1.0.0', apiVersion: 2, slots: {'context.compactor': 'compact'}},
+    source: 'globalThis.nexusPlugin = { compact() { return null; } };',
+  }});
   const selectedCompactor = async () => (await call(instance, 'slot.list')).find(slot => slot.name === 'context.compactor')?.pluginId;
-  await clickButton(browser, '插件');
-  await waitText(browser, '记忆与成长');
-  await clickButton(browser, '交接摘要');
-  await waitFor('Lingyu binds the compactor', async () => await selectedCompactor() === 'compactor');
-  await click(browser, () => [...document.querySelectorAll('.settings-plugin-item')]
-    .find(node => node.textContent.includes('记忆与成长')));
-  await clickButton(browser, '记忆库');
-  await clickButton(browser, '新增记忆');
-  await fill(browser, '记忆内容', '示范包保存的长期记忆');
-  await clickButton(browser, '保存记忆');
-  await waitText(browser, '示范包保存的长期记忆');
-  await clickButton(browser, '查看原文');
-  await clickButton(browser, '编辑记忆');
-  await fill(browser, '记忆内容', '示范包编辑后的长期记忆');
-  await clickButton(browser, '保存记忆');
-  await waitText(browser, '示范包编辑后的长期记忆');
-  await openSettings(browser);
-  await selectPack(browser, 'Nexus 默认界面');
-  await waitFor('native UI restored after Lingyu', () => evaluate(browser, () =>
-    !document.documentElement.dataset.lingyu && Boolean(document.querySelector('textarea[aria-label="消息"]'))));
-  assert.equal((await call(instance, 'frontend.list')).selected, 'builtin:default');
   await ensureSidebar(browser);
+  await clickButton(browser, '返回工作台');
   await clickButton(browser, '插件');
-  await waitFor('official UI shows the saved compactor', () => evaluate(browser, () =>
-    [...document.querySelectorAll('button[aria-pressed="true"]')].some(node => node.textContent.trim() === '交接摘要')));
-  await clickButton(browser, '系统默认');
+  await waitText(browser, '定时任务');
+  await waitText(browser, '网页搜索');
+  await click(browser, () => [...document.querySelectorAll('.settings-plugin-item')]
+    .find(node => node.textContent.includes('交接摘要')));
+  assert.equal(await selectedCompactor(), null);
+  await clickButton(browser, '接管此系统功能');
+  await waitFor('official UI binds the compactor', async () => await selectedCompactor() === 'compactor');
+  await waitText(browser, '已由此插件接管');
+  await delay(450);
+  await screenshot(browser, artifacts, 'plugin-slot');
+  await clickButton(browser, '恢复系统默认');
   await waitFor('official UI restores the default compactor', async () => await selectedCompactor() === null);
-  console.log('Lingyu and the official UI shared live chat, plugin records and slot bindings.');
+  console.log('Official UI verified default plugins and slot bindings.');
+  await clickButton(browser, '关闭面板');
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:390,height:844,deviceScaleFactor:1,mobile:false});
+  await waitFor('compact plugin list', () => evaluate(browser, () => !!document.querySelector('article.p2-menu-row')));
+  const systemBack = () => evaluate(browser, () => window.lingNexusBack());
+  await clickButton(browser, '导入插件');
+  await waitFor('import bottom sheet', () => evaluate(browser, () => {
+    const sheet = document.querySelector('dialog[open]');
+    return sheet && Math.abs(sheet.getBoundingClientRect().bottom - innerHeight) < 1;
+  }));
+  await screenshot(browser, artifacts, 'mobile-import');
+  assert.equal(await systemBack(), true);
+  await waitFor('sheet dismissed', () => evaluate(browser, () => !document.querySelector('dialog[open]')));
+  await clickButton(browser, '定时任务');
+  await waitFor('compact details', () => evaluate(browser, () => !!document.querySelector('.plugin-detail')));
+  await click(browser, () => [...document.querySelectorAll('.plugin-detail button')].find(node => node.textContent.startsWith('数据记录')));
+  await delay(680);
+  await screenshot(browser, artifacts, 'mobile-records');
+  assert.equal(await systemBack(), true);
+  await waitFor('return to the plugin list', () => evaluate(browser, () => !!document.querySelector('article.p2-menu-row')));
+  await ensureSidebar(browser);
+  await clickButton(browser, '设置');
+  await waitText(browser,'本地数据');
+  await clickButton(browser, '本地数据');
+  await waitText(browser,'清除主交流请求记录');
+  await clickButton(browser,'清除主交流请求记录');
+  await waitFor('request clear confirmation', () => evaluate(browser, () => !!document.querySelector('dialog[open][aria-label="请确认"]')));
+  assert.equal(await systemBack(),true);
+  await waitFor('cancel request clear', () => evaluate(browser, () => !document.querySelector('dialog[open]')));
+  assert.equal(await systemBack(),true);
+  await waitFor('settings menu', () => evaluate(browser, () => !!document.querySelector('.settings-navigation')?.offsetHeight));
+  assert.equal(await systemBack(),true);
+  await waitFor('remembered plugin view', () => evaluate(browser, () => !!document.querySelector('article.p2-menu-row')));
+  await browser.send('Emulation.setDeviceMetricsOverride', {width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await ensureSidebar(browser);
   await clickButton(browser, '切换个体，当前为 小墨');
-  await checkBadges(browser, '.entity-choice .entity-badge');
+  await waitFor('entity switcher choices without duplicate glyph badge', () => evaluate(browser, () => {
+    const choices = [...document.querySelectorAll('.entity-choice')];
+    return choices.length > 0 && choices.every(node => !node.querySelector('.entity-badge') && !!node.querySelector('.entity-color-dot'));
+  }));
   await clickButton(browser, '创建新个体');
   await fill(browser, '个体名称', '小禾');
   await clickButton(browser, '开始相处');
   await waitFor('second entity shows its own empty conversation', () => evaluate(browser, () =>
-    document.querySelector('.stage-title')?.textContent === '小禾' && !!document.querySelector('.conversation-empty')));
+    document.querySelector('.entity-chip-mini')?.textContent === '小禾' && !!document.querySelector('.conversation-empty')));
   const second = await call(instance, 'snapshot');
   assert.deepEqual(second.runs[0].history, []);
-  assert.deepEqual(second.plugins, []);
+  assert.deepEqual(second.plugins.map(p => p.manifest.id).sort(), ['followup', 'web']);
   assert(second.models.some(model => model.model === 'fixture-model'));
   await ensureSidebar(browser);
   await clickButton(browser, '切换个体，当前为 小禾');
@@ -881,45 +881,8 @@ try {
   await fill(browser, '个体名称', '青禾');
   await clickButton(browser, '保存');
   await waitFor('rename updates the current title without a new epoch', () => evaluate(browser, () =>
-    document.querySelector('.stage-title')?.textContent === '青禾' && document.title === '青禾 — Nexus'));
+    document.querySelector('.entity-chip-mini')?.textContent === '青禾' && document.title === '青禾 — Ling Nexus'));
   assert.equal((await call(instance, 'snapshot')).epoch, second.epoch);
-
-  await openSettings(browser);
-  await selectPack(browser, '灵玉 / 星枢');
-  await waitFor('Lingyu renders the active entity', () => evaluate(browser, () =>
-    document.documentElement.dataset.lingyu && document.querySelector('.stage-title')?.textContent === '青禾'));
-  await ensureSidebar(browser);
-  await clickButton(browser, '切换个体，当前为 青禾');
-  await click(browser, () => [...document.querySelectorAll('.entity-choice')].find(item => item.querySelector('strong')?.textContent === '小墨'));
-  await waitFor('Lingyu restores the first conversation on switch', () => evaluate(browser, () =>
-    document.querySelector('.stage-title')?.textContent === '小墨' && document.body.innerText.includes('灵玉流式答复')));
-  await clickButton(browser, '打开上下文');
-  for (const width of [360, 390]) {
-    await browser.send('Emulation.setDeviceMetricsOverride', {width, height: 844, deviceScaleFactor: 1, mobile: true});
-    await waitFor('mobile toolbar and closed drawer', () => evaluate(browser, () =>
-      !!document.querySelector('.workbench[data-compact][data-drawer="closed"] .toolbar-model')));
-    assert(await evaluate(browser, () => {
-      const title = document.querySelector('.stage-title');
-      const model = document.querySelector('.toolbar-model .conversation-model-trigger span');
-      return title.scrollWidth <= title.clientWidth && model.clientWidth >= Math.min(model.scrollWidth, 80)
-        && document.querySelector('.toolbar-end').getBoundingClientRect().right <= innerWidth;
-    }), 'Entity and model names fit at ' + width);
-  }
-  await ensureSidebar(browser);
-  await clickButton(browser, '切换个体，当前为 小墨');
-  await waitFor('mobile entity picker opened', () => evaluate(browser, () =>
-    !!document.querySelector('dialog[open][aria-label="切换个体"]')));
-  await checkBadges(browser, '.entity-choice .entity-badge');
-  const dialogFit = await evaluate(browser, () => {
-    const box = document.querySelector('dialog[open]')?.getBoundingClientRect();
-    return box && box.width <= innerWidth && box.height <= innerHeight;
-  });
-  assert(dialogFit, 'Entity picker fits the mobile Lingyu layout');
-  await click(browser, () => [...document.querySelectorAll('.entity-choice')].find(item => item.querySelector('strong')?.textContent === '青禾'));
-  await waitFor('Lingyu shows the second entity on mobile', () => evaluate(browser, () =>
-    document.querySelector('.stage-title')?.textContent === '青禾' &&
-    !!document.querySelector('.stage-title').getClientRects().length && !!document.querySelector('.conversation-empty')));
-  await screenshot(browser, demoArtifacts, 'entity-switch-mobile');
   assert.deepEqual(visualProblems, [], visualProblems.join('\n'));
   console.log(`Desktop browser E2E passed. Screenshots: ${artifacts}`);
 } catch (error) {

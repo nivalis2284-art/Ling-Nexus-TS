@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { PluginSandbox, validatePackage, type PluginHost, type PluginManifest, type PluginPackage } from '../src/plugins/index.js';
 import { manifest as webManifest } from '../samples/web.js';
-import { manifest as memoryManifest } from '../samples/memory.js';
 
 function packageFor(source: string, changes: Partial<PluginManifest> = {}): PluginPackage {
   return {
@@ -16,12 +16,23 @@ function packageFor(source: string, changes: Partial<PluginManifest> = {}): Plug
   };
 }
 
-async function sample(name: 'web' | 'memory', manifest: PluginManifest): Promise<PluginPackage> {
+async function sample(name: 'web', manifest: PluginManifest): Promise<PluginPackage> {
   const result = await build({
     entryPoints: [`samples/${name}.ts`], bundle: true, platform: 'browser', target: 'es2022',
     write: false, format: 'iife', globalName: 'NexusSample', logLevel: 'silent',
   });
   return { manifest, source: `${result.outputFiles[0].text}\nglobalThis.nexusPlugin = NexusSample.handlers;` };
+}
+
+async function memoryExample(): Promise<PluginPackage | undefined> {
+  const entry = 'templates/plugin/examples/memory.ts';
+  if (!existsSync(entry)) return undefined;
+  const [mod, guest] = await Promise.all([
+    build({ entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'esm', logLevel: 'silent' }),
+    build({ entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'iife', globalName: 'NexusSample', logLevel: 'silent' }),
+  ]);
+  const { manifest } = await import(`data:text/javascript;base64,${Buffer.from(mod.outputFiles[0].contents).toString('base64')}`);
+  return validatePackage({ manifest, source: `${guest.outputFiles[0].text}\nglobalThis.nexusPlugin = NexusSample.handlers;` });
 }
 
 test('validates declarative packages, fields, pages, slots and tool flags', () => {
@@ -210,8 +221,9 @@ test('web package searches and reads parsed HTML with pagination', async () => {
   await assert.rejects(sandbox.invoke(pkg, 'read', { url: 'https://example.com' }, { 'web.read': async () => ({ status: 403, body: 'denied' }) }), /403.*denied/);
 });
 
-test('memory package persists experiences, checkpoints, identity and optional vector recall', async () => {
-  const pkg = await sample('memory', memoryManifest);
+test('memory package persists experiences, checkpoints, identity and optional vector recall', async t => {
+  const pkg = await memoryExample();
+  if (!pkg) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   validatePackage(pkg);
   const values = new Map<string, unknown>();
   const host: PluginHost = {

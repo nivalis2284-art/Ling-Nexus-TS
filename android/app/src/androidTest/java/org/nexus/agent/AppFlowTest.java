@@ -78,7 +78,9 @@ public class AppFlowTest {
             try (Store state = activeStore(context)) {
                 state.set(new JSONArray().put(new JSONArray().put(key).put("changed after export")));
             }
-            evaluate(web, "window.confirm = () => true; " + click("恢复 JSONL"));
+            evaluate(web, click("恢复 JSONL"));
+            waitFor(web, "!!document.querySelector('dialog[open][aria-label=请确认]')");
+            evaluate(web, click("确认"));
             chooseBackup(instrumentation, fileName);
             waitFor(web, "document.body.innerText.includes('个体备份已恢复。')", 25);
             try (Store state = activeStore(context)) {
@@ -124,6 +126,7 @@ public class AppFlowTest {
             AtomicReference<String> providerId = new AtomicReference<>();
             try {
                 navigate(web, "设置");
+                evaluate(web, click("服务商与模型"));
                 waitFor(web, "!!Array.from(document.querySelectorAll('label.field')).find(e=>e.querySelector('span')?.textContent==='提供商名称') || Array.from(document.querySelectorAll('.settings-page button')).some(b=>b.textContent.trim()==='添加提供商')");
                 if (!"true".equals(evaluate(web, "!!Array.from(document.querySelectorAll('label.field')).find(e=>e.querySelector('span')?.textContent==='提供商名称')"))) {
                     evaluate(web, click("添加提供商"));
@@ -137,17 +140,17 @@ public class AppFlowTest {
                 if (live) evaluate(web, setInput("API Key", key));
                 evaluate(web, click("保存提供商"));
                 waitFor(web, "Array.from(document.querySelectorAll('.settings-page h3')).some(item => item.textContent.trim()===" + JSONObject.quote(modelName) + ")");
-                navigate(web, entityName(context));
-                waitFor(web, "!!document.querySelector('.toolbar-model button[aria-label=\"选择模型和思考强度\"]')");
-                evaluate(web, "document.querySelector('.toolbar-model button[aria-label=\"选择模型和思考强度\"]').click()");
+                navigate(web, "主交流");
+                waitFor(web, "!!document.querySelector('.conversation-composer-bar button[aria-label=\"选择模型和思考强度\"]')");
+                evaluate(web, "document.querySelector('.conversation-composer-bar button[aria-label=\"选择模型和思考强度\"]').click()");
                 waitFor(web, "Array.from(document.querySelectorAll('[aria-label=\"模型和思考强度\"] button')).some(b=>b.textContent.includes(" + JSONObject.quote(modelName) + "))");
                 evaluate(web, "Array.from(document.querySelectorAll('[aria-label=\"模型和思考强度\"] button')).find(b=>b.textContent.includes(" + JSONObject.quote(modelName) + ")).click()");
                 String modelId = configuredModelId(context, modelName, providerId);
                 waitForSetting(context, modelId);
                 navigate(web, "插件");
-                installSample(web, "多引擎网页研究");
-                installSample(web, "记忆与成长");
-                navigate(web, entityName(context));
+                installSample(context, web, "web");
+                installSample(context, web, "memory");
+                navigate(web, "主交流");
                 waitFor(web, "!!document.querySelector('textarea[aria-label=\"消息\"]')");
                 if (live) {
                     String webMarker = "NEXUS_WEB_OK-" + modelId;
@@ -243,17 +246,6 @@ public class AppFlowTest {
         return new Store(context, id.isEmpty() ? "state" : Store.entityDatabase(id));
     }
 
-    private static String entityName(Context context) throws Exception {
-        JSONObject registry = new JSONObject(Store.shared(context, "shared").get("entities:registry"));
-        String id = registry.getString("activeId");
-        JSONArray entities = registry.getJSONArray("entities");
-        for (int i = 0; i < entities.length(); i++) {
-            JSONObject entity = entities.getJSONObject(i);
-            if (id.equals(entity.getString("id"))) return entity.getString("name");
-        }
-        throw new AssertionError("Missing active entity");
-    }
-
     private static void openConversation(WebView web) throws Exception {
         waitFor(web, "!!document.querySelector('.workbench textarea[aria-label=\"消息\"], .entity-onboarding')", 35);
         if ("true".equals(evaluate(web, "!!document.querySelector('.entity-onboarding')"))) {
@@ -271,12 +263,25 @@ public class AppFlowTest {
         evaluate(web, "document.querySelector('button[aria-label=\"发送\"]').click()");
     }
 
-    private static void installSample(WebView web, String name) throws Exception {
-        String action = "Array.from(document.querySelectorAll('button')).find(b => b.textContent === "
-                + JSONObject.quote("安装" + name) + " || b.textContent === " + JSONObject.quote("更新" + name) + ")";
-        waitFor(web, "!!" + action);
-        evaluate(web, action + ".click()");
-        waitFor(web, "Array.from(document.querySelectorAll('.settings-plugin-item')).some(item => item.innerText.includes("
+    private static void installSample(Context context, WebView web, String id) throws Exception {
+        StringBuilder json = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                context.getAssets().open("plugins/" + id + ".json"), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) json.append(line);
+        }
+        String name = new JSONObject(json.toString()).getJSONObject("manifest").getString("name");
+        waitFor(web, "!!document.querySelector('.p2-intro button')");
+        evaluate(web, click("导入插件"));
+        waitFor(web, "!!document.querySelector('dialog[open] textarea')");
+        evaluate(web, setInput("插件 JSON", json.toString()));
+        waitFor(web, "!!document.querySelector('dialog[open] button[type=submit]:not(:disabled)')");
+        waitFor(web, "!!document.querySelector('dialog[open] [aria-label=安装权限审核]')");
+        evaluate(web, click("确认安装或更新"));
+        waitFor(web, "!document.querySelector('dialog[open]')");
+        waitFor(web, "!!document.querySelector('.plugin-detail')");
+        evaluate(web, "window.lingNexusBack()");
+        waitFor(web, "Array.from(document.querySelectorAll('.p2-menu-list article')).some(item => item.innerText.includes("
                 + JSONObject.quote(name) + ") && item.innerText.includes('已启用'))");
     }
 
@@ -481,17 +486,26 @@ public class AppFlowTest {
 
     private static String setInput(String key, String value) {
         return "(() => {const label=Array.from(document.querySelectorAll('label.field')).find(e=>e.getClientRects().length && e.querySelector('span')?.textContent==="
-                + JSONObject.quote(key) + ");const e=label.querySelector('input');"
-                + "Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e," + JSONObject.quote(value) + ");"
+                + JSONObject.quote(key) + ");const e=label.querySelector('input,textarea');"
+                + "Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set.call(e," + JSONObject.quote(value) + ");"
                 + "e.dispatchEvent(new Event('input',{bubbles:true}));})()";
     }
 
     private static void navigate(WebView web, String target) throws Exception {
+        if ("主交流".equals(target) && "true".equals(evaluate(web, "!!document.querySelector('.settings-page')?.offsetHeight"))) {
+            evaluate(web, "window.lingNexusBack()");
+            waitFor(web, "!!document.querySelector('.settings-navigation')?.offsetHeight");
+            evaluate(web, "window.lingNexusBack()");
+            waitFor(web, "!!document.querySelector('.conversation-composer')?.offsetHeight");
+            return;
+        }
         if ("false".equals(evaluate(web, "document.querySelector('.workbench').dataset.sidebar === 'open'"))) {
             evaluate(web, "document.querySelector('button[aria-label=\"打开侧栏\"]').click()");
             waitFor(web, "document.querySelector('.workbench').dataset.sidebar === 'open'");
         }
         evaluate(web, click(target));
+        if ("设置".equals(target)) waitFor(web, "!!document.querySelector('.settings-navigation')?.offsetHeight");
+        if ("主交流".equals(target)) waitFor(web, "!!document.querySelector('.conversation-composer')?.offsetHeight");
     }
 
     private static void chooseBackup(Instrumentation instrumentation, String fileName) throws Exception {

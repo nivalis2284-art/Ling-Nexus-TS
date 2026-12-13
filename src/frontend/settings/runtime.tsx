@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, FolderOpen, Plus, Trash2 } from "lucide-react";
 import type { PermissionRule } from "../../core/permission.js";
@@ -408,8 +409,8 @@ function ProjectEditor({
               className="button"
               type="button"
               disabled={busy}
-              onClick={() => {
-                if (window.confirm(`移除“${selected.name}”的项目记录？`))
+              onClick={async () => {
+                if (await confirmAction(`移除“${selected.name}”的项目记录？`))
                   void call("project.remove", { id: selected.id }).then(
                     (result) => {
                       if (result.ok) onSelect("");

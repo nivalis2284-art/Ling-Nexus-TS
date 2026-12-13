@@ -1,0 +1,126 @@
+/* ==========================================================================
+   NEXUS WORKBENCH — CLEAN MATTE MULTI-PLANE ARCHITECTURE (LIGHT IRIS)
+   Zero glossy/plastic bevels · True spatial plane separation via clean tone + shadow
+   Plane 0: Soft Alabaster Shell (#EFEBF7)
+   Plane 1: Floating Canvas Sheet (Pure #FFFFFF for reading / Soft #F8F7FC for card pages)
+   Plane 2: Clean Matte White Cards & Floating Composer lifted cleanly above canvas
+   ========================================================================== */
+:root {
+  /* Plane 0 — Outer Shell Tray (Clean calm matte lavender-alabaster) */
+  --shell-bg: #EFEBF7;
+  --shell-bg-grad: #EFEBF7;
+  --shell-hover: rgba(112, 92, 232, 0.075);
+  --shell-active: #FFFFFF;
+
+  /* Plane 1 — Floating Canvas Sheet */
+  --canvas: #FFFFFF;
+  --canvas-page-bg: #F8F7FC; /* Subtle recessed paper tone for Card-Grid pages (Work Center / Settings / Plugins) */
+  --canvas-tint: #FAF9FD;
+  --canvas-card-grad: #FFFFFF;
+  --canvas-subtle: #F3F1FA;
+  --canvas-well: #F2EFF9;
+  --canvas-hover: #EAE5F7;
+
+  /* Companion Wing Plane */
+  --companion-bg: #F7F5FC;
+
+  /* Clean Minimalist Hairlines (Zero plastic specular rims) */
+  --line: rgba(40, 34, 78, 0.095);
+  --line-strong: rgba(40, 34, 78, 0.15);
+  --line-subtle: rgba(40, 34, 78, 0.06);
+  --rim-light: none;
+  --well-inset: none;
+
+  /* Ink Hierarchy */
+  --ink: #181526;
+  --ink-2: #504A6A;
+  --ink-3: #817B9C;
+
+  /* Light Iris Violet Accent System (Clean matte fills) */
+  --iris-50: #F6F4FF;
+  --iris-100: #ECE6FF;
+  --iris-150: #E2D9FF;
+  --iris-200: #D1C3FD;
+  --iris-300: #B6A0FA;
+  --iris-400: #9780F6;
+  --iris-500: #7B66EE;
+  --iris-600: #6550DD;
+  --iris-700: #4F3AC4;
+  --iris-ink: #FFFFFF;
+  --iris-ring: rgba(123, 102, 238, 0.22);
+
+  /* Harmonized Semantic Palette */
+  --ok: #147A57;
+  --ok-bg: #EAFBF4;
+  --ok-line: rgba(20, 122, 87, 0.22);
+  --warn: #A95F08;
+  --warn-bg: #FFF9E8;
+  --warn-line: rgba(169, 95, 8, 0.24);
+  --err: #C42E46;
+  --err-bg: #FFF1F3;
+  --err-line: rgba(196, 46, 70, 0.22);
+  --blue: #396EC4;
+
+  /* Syntax Colors */
+  --syn-kw: #6E42DB;
+  --syn-str: #157658;
+  --syn-num: #B45A16;
+  --syn-fn: #355EB4;
+  --syn-type: #1F6F82;
+  --syn-com: #8A84A3;
+
+  /* Soft Architectural Elevation (Clean drop depth separating planes, zero glossy bevel) */
+  --sheet-shadow:
+    0 1px 2px rgba(24, 20, 48, 0.05),
+    0 10px 28px -8px rgba(42, 32, 92, 0.085);
+  --card-shadow:
+    0 1px 2px rgba(24, 20, 48, 0.045),
+    0 4px 12px -4px rgba(42, 32, 92, 0.055);
+  --card-shadow-hover:
+    0 2px 6px rgba(24, 20, 48, 0.06),
+    0 10px 24px -6px rgba(101, 80, 221, 0.11);
+  --shadow-xs: 0 1px 2px rgba(24, 20, 48, 0.045);
+  --shadow-sm: 0 2px 8px rgba(24, 20, 48, 0.06), 0 1px 2px rgba(24, 20, 48, 0.03);
+  --shadow-md: 0 8px 24px -4px rgba(24, 20, 48, 0.09), 0 2px 6px rgba(24, 20, 48, 0.04);
+  --shadow-lg: 0 22px 54px -8px rgba(24, 20, 48, 0.16), 0 6px 16px rgba(24, 20, 48, 0.05);
+  --shadow-composer:
+    0 2px 6px rgba(24, 20, 48, 0.05),
+    0 10px 28px -6px rgba(52, 40, 120, 0.10);
+  --shadow-composer-focus:
+    0 4px 12px rgba(101, 80, 221, 0.09),
+    0 14px 32px -6px rgba(123, 102, 238, 0.16),
+    0 0 0 3px var(--iris-ring);
+  --scrim: rgba(24, 20, 42, 0.26);
+
+  /* Radii */
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --r-sheet: 16px;
+  --r-pill: 999px;
+
+  /* Spatial Dimensions — Single Unified Architectural Column Spine Across All Views */
+  --rail-w: 246px;
+  --companion-w: 436px;
+  --header-h: 54px;
+  --measure: 820px;
+
+  /* Typography */
+  --font-sans: "Inter", "PingFang SC", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "JetBrains Mono", "SF Mono", ui-monospace, Consolas, monospace;
+
+  /* Deliberate Fluid Motion Curves & Rhythm */
+  --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.24, 1.12, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-micro: 180ms;
+  --dur-fast: 250ms;
+  --dur-exit: 240ms;
+  --dur-mid: 400ms;
+  --dur-slow: 540ms;
+  --dur-bar: 760ms;
+
+  color-scheme: light;
+}

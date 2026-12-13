@@ -185,10 +185,7 @@ test('plugin ZIP validates real expansion, paths, entry counts, CRC and packaged
 
 test('standalone starter builds equivalent validated JSON and ZIP packages with an executable command', async t => {
   const cwd = 'templates/plugin';
-  if (!existsSync(cwd)) {
-    t.skip('starter template is distributed separately in nexus-sdk.zip');
-    return;
-  }
+  if (!existsSync(cwd)) { t.skip('templates/plugin is distributed separately in nexus-sdk.zip'); return; }
   for (const name of ['archive','types','validate','json']) {
     assert.deepEqual(await readFile(cwd+'/sdk/'+name+'.ts','utf8'),await readFile('src/plugins/'+name+'.ts','utf8'));
   }

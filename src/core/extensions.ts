@@ -1,3 +1,5 @@
+import {bundledCorrection} from '../plugins/samples.js';
+import {historyChanges, links, displaced, type HistoryChange} from './history-links.js';
 import { parsePackage } from '../plugins/validate.js';
 import { unpackPlugin, pluginZipLimit } from '../plugins/archive.js';
 import { PluginSandbox, validatePackage, builtinCapabilities, type PluginHook, type PluginHost, type PluginPackage, type PluginPromptSlot } from '../plugins/index.js';
@@ -104,11 +106,28 @@ export class Extensions {
     for (const sample of samples) {
       const pack = validatePackage(sample, this.registry.capabilityPolicies);
       this.samples.set(pack.manifest.id, pack);
+      const installed = this.installed.get(pack.manifest.id);
+      const correction = installed && await bundledCorrection(installed.package, pack);
+      if (installed && correction) {
+        await this.save(pack.manifest.id, {...installed, package: correction, revision: crypto.randomUUID()});
+      }
     }
   }
 
   counts() {
     return [...this.samples.values()].map(({manifest}) => ({id: manifest.id, name: manifest.name}));
+  }
+
+  async installDefaults(builtins: readonly string[], signal?: AbortSignal): Promise<void> {
+    if (!this.samples.size || await this.store.get('extensions:defaults-installed') !== null) return;
+    for (const [id, pack] of this.samples) {
+      if (this.installed.has(id)) continue;
+      const supported = (this.platform === 'desktop' || !pack.manifest.desktopOnly)
+        && (pack.manifest.capabilities ?? []).every(name => this.registry.capabilityPolicies.has(name));
+      if (!supported) continue;
+      await this.install({sampleId: id}, builtins, signal);
+    }
+    await this.store.set([['extensions:defaults-installed', '1']]);
   }
 
   mcpTemplate(id: string, serverId: string) {
@@ -172,6 +191,23 @@ export class Extensions {
   private invalidate(install: Installation) {
     for (const controller of this.running.get(install.revision) ?? []) controller.abort(new Error('插件已停用或版本已变化'));
     for (const [key, page] of this.webPages) if (page.revision === install.revision) this.webPages.delete(key);
+  }
+
+  validateInstall(data: unknown, builtins: readonly string[]): PluginPackage {
+    const pack = validatePackage(data, this.registry.capabilityPolicies);
+    const {id, tools} = pack.manifest;
+    const commands = new Set([...this.installed.values()].filter(item => item.package.manifest.id !== id)
+      .flatMap(item => item.package.manifest.commands?.map(command => command.name) ?? []));
+    for (const command of pack.manifest.commands ?? []) {
+      if (commands.has(command.name)) throw new Error('快捷指令已注册：/' + command.name);
+    }
+    const otherNames = new Set([...builtins, ...[...this.installed.values()]
+      .filter(value => value.package.manifest.id !== id)
+      .flatMap(value => value.package.manifest.tools?.map(tool => tool.name) ?? [])]);
+    for (const tool of tools ?? []) {
+      if (otherNames.has(tool.name)) throw new Error(`工具名称已经注册：${tool.name}`);
+    }
+    return pack;
   }
 
   async install(input: Input, builtins: readonly string[], signal?: AbortSignal): Promise<void> {
@@ -398,13 +434,23 @@ export class Extensions {
       tool.readOnly ? 'readOnly' : 'tool', signal);
   }
 
+  async editHistory(change: HistoryChange, commit: (extra: [string, string | null][]) => Promise<void>) {
+    await this.writes.run(async () => {
+      const rows = await historyChanges(this.store, change);
+      await commit(rows);
+      for (const [key, json] of rows) {
+        if (key.startsWith('plugindata:')) this.data.changed(dataPrefix(key.split(':')[1]), [[key, json]]);
+      }
+    });
+  }
+
   async uninstall(id: string, removeData: boolean, extra: [string, null][]): Promise<void> {
     await this.writes.run(async () => {
       const install = this.require(id);
       this.installed.delete(id);
       try {
         const data: [string, null][] = [];
-        if (removeData) for (const prefix of [dataPrefix(id), vectorPrefix(id)]) {
+        if (removeData) for (const prefix of [dataPrefix(id), vectorPrefix(id), links + dataPrefix(id), displaced + dataPrefix(id)]) {
           for (const [key] of await this.store.list(prefix)) data.push([key, null]);
         }
         const secrets = Object.values(install.secretRefs).map((ref): [string, null] => [ref, null]);

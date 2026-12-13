@@ -2,7 +2,7 @@ import { useState, type ComponentType } from 'react';
 import { CheckCircle2, ChevronDown, FileCode2, FilePenLine, FileSearch, Globe, HelpCircle, Play, Search, Terminal, Wrench, XCircle } from 'lucide-react';
 import type { Channel, FileDiff, RequestView, RunView } from '../../core/types.js';
 import type { ToolCall, ToolResult } from '../../model/types.js';
-import { invoke, pretty, toolLabel, type Notify } from './shared.js';
+import { invoke, pretty, toolLabel, usePresence, type Notify } from './shared.js';
 
 type Result = ToolResult;
 
@@ -29,6 +29,7 @@ export function ToolTimeline({calls, results, channel, runId}: {calls: ToolCall[
 
 function ToolStep({call, result, channel, runId}: {call: ToolCall; result?: Result; channel: Channel; runId: string}) {
   const [open, setOpen] = useState(false);
+  const body = usePresence(open, 320);
   const {label, Icon} = describe(call.name, call.args);
   const approval = result?.approval;
   const approvalLabel = approval && {completed: '审批后执行完成', failed: '审批后执行失败', expired: '批准已失效',
@@ -40,15 +41,15 @@ function ToolStep({call, result, channel, runId}: {call: ToolCall; result?: Resu
     <button type="button" className="conversation-tool-toggle" aria-label={[label, unknown && '结果未知', approvalLabel].filter(Boolean).join(' · ')} aria-expanded={open} onClick={() => setOpen(!open)}>
       <Icon size={15} /><span>{label}</span>
       {(approvalLabel || unknown) && <span className="conversation-meta">{approvalLabel || '结果未知'}</span>}
-      {result && (unknown ? <HelpCircle size={14} /> : result.error || approvalFailed ? <XCircle size={14} /> : started ? <Play size={14} aria-label="后台进程已启动" /> : <CheckCircle2 size={14} />)}<ChevronDown size={14} />
+      {result && (unknown ? <HelpCircle size={14} /> : result.error || approvalFailed ? <XCircle size={14} /> : started ? <Play size={14} aria-label="后台进程已启动" /> : <CheckCircle2 size={14} />)}<ChevronDown size={14} className="chev" />
     </button>
-    {open && <div className="conversation-tool-body">
+    {body.mounted && <div className={'accordion-body' + (body.shown ? ' open' : '')}><div className="accordion-inner"><div className="conversation-tool-body">
       {approval && <div>审批编号：{approval.id}{Boolean(approval.superseded?.length) && <div>已替代的审批：{approval.superseded!.join('、')}</div>}</div>}
       {result && <><strong>{unknown ? '结果未知' : result.error ? '执行失败' : started ? '启动结果' : '结果'}</strong><pre>{result.content}</pre>
         {result.output && <PagedOutput channel={channel} runId={runId} id={result.output.id} type="tool" />}
         {['shell', 'process_wait'].includes(call.name) && <CommandLog channel={channel} runId={runId} result={result.content} />}</>}
       <strong>参数</strong><pre>{pretty(call.args)}</pre>
-    </div>}
+    </div></div></div>}
   </div>;
 }
 
@@ -221,6 +222,7 @@ function TextDiff({before, after, previewTruncated = false, filesTruncated = fal
 export function PendingCard({channel, run, notify, reload}: {channel: Channel; run: RunView; notify: Notify; reload: () => Promise<void>}) {
   const request = run.pending!;
   const [expanded, setExpanded] = useState(false);
+  const paramsBody = usePresence(expanded, 300);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const {label, Icon} = describe(request.name, request.args);
@@ -234,7 +236,7 @@ export function PendingCard({channel, run, notify, reload}: {channel: Channel; r
     setBusy(false);
   }
 
-  return <section className="conversation-pending card" aria-label={title}>
+  return <section className="conversation-pending card swap-enter-fade" aria-label={title}>
     <div className="conversation-pending-heading"><Icon size={18} /><div><strong>{title}</strong>{request.kind !== 'question' && <p>{label}</p>}</div></div>
     <p className="conversation-meta">{run.title} · 工作区 {request.workspace}</p>
     {request.kind === 'approval' && <>{request.reason && <p>重新审批原因：{request.reason}</p>}<Diff request={request} />
@@ -256,7 +258,7 @@ export function PendingCard({channel, run, notify, reload}: {channel: Channel; r
       <label className="field"><span>你的回答</span><textarea value={value} onChange={event => setValue(event.target.value)} rows={3} /></label>
       <div className="actions"><button className="button primary" disabled={busy || !value.trim()}>发送回答</button></div>
     </form>}
-    <button className="conversation-secondary" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><HelpCircle size={14} />查看技术参数 <ChevronDown size={14} /></button>
-    {expanded && <pre className="conversation-parameters">{pretty(request.args)}</pre>}
+    <button className="conversation-secondary" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}><HelpCircle size={14} />查看技术参数 <ChevronDown size={14} className="chev" /></button>
+    {paramsBody.mounted && <div className={'accordion-body' + (paramsBody.shown ? ' open' : '')}><div className="accordion-inner"><pre className="conversation-parameters">{pretty(request.args)}</pre></div></div>}
   </section>;
 }

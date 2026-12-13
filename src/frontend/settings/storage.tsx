@@ -1,3 +1,4 @@
+import {confirmAction} from '../confirm.js';
 import {
   useCallback,
   useEffect,
@@ -217,8 +218,8 @@ export function FrontendPacks(props: PanelProps) {
                       type="button"
                       disabled={busy}
                       aria-label={`移除前端包 ${pack.name}`}
-                      onClick={() => {
-                        if (window.confirm(`移除前端包“${pack.name}”？`))
+                      onClick={async () => {
+                        if (await confirmAction(`移除前端包“${pack.name}”？`))
                           void call(
                             "frontend.remove",
                             { id: pack.id },
@@ -261,7 +262,7 @@ export function LocalData(props: PanelProps) {
   const android = props.state.platform === "android";
   const restore = async (file?: File) => {
     if (!entity || (!android && !file)) return;
-    if (!window.confirm(`恢复会替换「${entity.name}」的对话、附件、工作、记忆、提醒和设置。若备份包含共享模型与凭据，它们会一并导入。继续恢复？`)) return;
+    if (!await confirmAction(`恢复会替换「${entity.name}」的对话、附件、工作、记忆、提醒和设置。若备份包含共享模型与凭据，它们会一并导入。继续恢复？`)) return;
     try {
       const result = await call<{cancelled?: boolean; restored?: number}>("data.restore",
         {id: entity.id, ...(file ? {data: file} : {})}, false);
@@ -293,7 +294,7 @@ export function LocalData(props: PanelProps) {
       props.notify("没有未被引用的附件。", "success");
       return;
     }
-    if (!window.confirm(`删除 ${files} 个未被引用的附件（${fileSize(bytes)}）？`)) return;
+    if (!await confirmAction(`删除 ${files} 个未被引用的附件（${fileSize(bytes)}）？`)) return;
     const removed = await call<{files: number}>("attachments.orphans", {remove: true}, false);
     if (removed.ok && removed.value) props.notify(`已清理 ${removed.value.files} 个附件。`, "success");
   };
@@ -320,6 +321,12 @@ export function LocalData(props: PanelProps) {
           <Trash2 size={16} />
           清理未引用附件
         </button>
+        <button className="button danger" disabled={busy} onClick={async () => {
+          if (await confirmAction("清除主交流全部模型请求记录？不会删除对话。")) {
+            const result = await call("model.requests.clear", {runId:props.state.runs.find(item => item.scope === "main")?.id});
+            if (result.ok) props.notify("已清除主交流请求记录", "success");
+          }
+        }}>清除主交流请求记录</button>
       </div>
     </Section>
   );

@@ -54,14 +54,44 @@ export function Disclosure({ title, children, defaultOpen = false, unmountOnClos
   unmountOnClose?: boolean;
 }): React.ReactElement {
   const [open, setOpen] = React.useState(defaultOpen);
+  const [shown, setShown] = React.useState(defaultOpen);
   const [visited, setVisited] = React.useState(defaultOpen);
   const id = React.useId();
+
+  React.useLayoutEffect(() => {
+    const animate = typeof document !== 'undefined' && Boolean(document.querySelector('.shell'))
+      && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (open) {
+      if (!animate) { setShown(true); return; }
+      let frame2 = 0;
+      const frame1 = requestAnimationFrame(() => { frame2 = requestAnimationFrame(() => setShown(true)); });
+      return () => { cancelAnimationFrame(frame1); cancelAnimationFrame(frame2); };
+    }
+    setShown(false);
+    return undefined;
+  }, [open]);
+
+  const [rendered, setRendered] = React.useState(defaultOpen);
+  React.useLayoutEffect(() => {
+    if (open) { setRendered(true); return; }
+    if (!rendered) return;
+    const animate = typeof document !== 'undefined' && Boolean(document.querySelector('.shell'))
+      && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!animate) { setRendered(false); return; }
+    const timer = window.setTimeout(() => setRendered(false), 340);
+    return () => clearTimeout(timer);
+  }, [open, rendered]);
+
   return <section className="context-disclosure">
     <button className="context-disclosure-toggle" type="button" aria-expanded={open} aria-controls={id}
-      onClick={() => { setOpen(!open); setVisited(true); }}>
-      <span>{title}</span><ChevronDown size={16} aria-hidden="true" className={open ? 'is-open' : ''} />
+      onClick={() => { setOpen(value => !value); setVisited(true); }}>
+      <span>{title}</span><ChevronDown size={16} aria-hidden="true" className={'chev' + (open ? ' is-open' : '')} />
     </button>
-    <div id={id} className="context-disclosure-content" hidden={!open}>{visited && (!unmountOnClose || open) && children}</div>
+    <div id={id} className={'accordion-body' + (shown ? ' open' : '')} hidden={!rendered}>
+      <div className="accordion-inner">
+        <div className="context-disclosure-content">{visited && (!unmountOnClose || rendered) && children}</div>
+      </div>
+    </div>
   </section>;
 }
 

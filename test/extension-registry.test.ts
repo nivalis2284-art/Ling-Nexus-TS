@@ -196,6 +196,7 @@ test('build discovers new sample IDs from exports and both platforms read the sa
   assert.equal(validatePackage((await loadSamples(read))[0]).manifest.id, 'fourth.sample');
   await assert.rejects(loadSamples(async () => ['../wrong']), /清单无效/);
   const desktop = await readFile('dist/plugins/_samples.json');
+  assert.deepEqual(JSON.parse(desktop.toString()), ['followup', 'web']);
   assert.deepEqual(await readFile('dist/android/plugins/_samples.json'), desktop);
   for (const id of JSON.parse(desktop.toString())) {
     assert.deepEqual(await readFile(`dist/plugins/${id}.json`), await readFile(`dist/android/plugins/${id}.json`));
@@ -203,7 +204,10 @@ test('build discovers new sample IDs from exports and both platforms read the sa
 });
 
 test('slot channel persists the selected candidate and filters disabled and desktop-only providers', async t => {
-  const pack = validatePackage(JSON.parse(await readFile('dist/plugins/compactor.json', 'utf8')));
+  const pack = validatePackage({
+    manifest: {id: 'compactor', name: '交接摘要', version: '1.0.0', apiVersion: 2, slots: {'context.compactor': 'compact'}},
+    source: 'globalThis.nexusPlugin = { compact() { return null; } };',
+  });
   const {store, shared, secrets, channel, nexus} = await setup(t, {samples: [pack]});
   const name = 'context.compactor';
   const slots = () => channel.call<NonNullable<Snapshot['slots']>>('slot.list');

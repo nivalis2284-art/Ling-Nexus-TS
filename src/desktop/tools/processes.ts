@@ -135,8 +135,8 @@ export class ProcessManager {
     await this.pruneLogs();
   }
 
-  hasRunning(runId: string): boolean {
-    return [...this.entries.values()].some(entry => entry.runId === runId && entry.status === 'running');
+  hasRunning(runId?: string): boolean {
+    return [...this.entries.values()].some(entry => (runId === undefined || entry.runId === runId) && entry.status === 'running');
   }
 
   async stopRun(runId: string): Promise<void> {

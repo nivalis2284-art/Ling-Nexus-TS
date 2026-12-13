@@ -359,7 +359,7 @@ test('the owner can delete configurations, saved skills, notices and plugin cred
   assert.equal((await store.list('note:')).length, 0);
   await channel.call('skills.save', {name: 'local', content: 'Personal body', description: 'Personal description', when: 'On request'});
   await channel.call('skills.remove', {name: 'local'});
-  assert.deepEqual(await channel.call('skills.list'), []);
+  assert(!(await channel.call<{id: string}[]>('skills.list')).some(item => item.id === 'personal:local'));
 
   const pack = {manifest: {id: 'retention', name: 'Retention fixture', version: '1', capabilities: ['store.set', 'wake.schedule'],
     fields: [{key: 'key', type: 'password', label: 'Fixture password'}, {key: 'label', type: 'text', label: 'Label'}],
@@ -617,7 +617,7 @@ test('native directory skills, personal records and plugin skills share metadata
     skills: [{name: 'quick', description: 'Quick help', content: 'Guest skill body', resources: {'refs/help.txt': 'guest resource'}}],
   }});
   const list = await channel.call<{id: string; description: string; when?: string}[]>('skills.list');
-  assert.deepEqual(list.map(item => item.id).sort(), ['data:help', 'personal:local', 'plugin:sample-skill/quick', 'workspace:review']);
+  assert.deepEqual(list.map(item => item.id).sort(), ['builtin:ling-nexus-guide', 'builtin:nexus-extension-builder', 'data:help', 'personal:local', 'plugin:sample-skill/quick', 'workspace:review']);
   assert.equal(list.find(item => item.id === 'workspace:review')?.description, 'Review behavior in context');
   assert.equal(list.find(item => item.id === 'workspace:review')?.when, 'On a patch');
   const resource = await channel.call<{text: string; pages: number}>('skills.read', {id: 'workspace:review', resource: 'ref/large.txt', page: 2});
@@ -1114,6 +1114,29 @@ test('model.generate is metered per invocation, text only, audited and never re-
 });
 
 const compactSlot = 'context.compactor';
+const compactorSample = {
+  manifest: {
+    id: 'compactor', name: '交接摘要', version: '1.0.0', apiVersion: 2,
+    capabilities: ['model.generate', 'config.get'], slots: {'context.compactor': 'compact'},
+    fields: [{key: 'simulateFailure', label: '模拟压缩失败，验证系统回退', type: 'boolean'}],
+  },
+  source: `globalThis.nexusPlugin = {
+    async compact(input, host) {
+      if (await host['config.get']({key: 'simulateFailure'})) throw new Error('示范插件模拟压缩失败');
+      const through = input.through > input.from ? input.through : input.boundaries.at(-1);
+      const prefix = input.history.slice(0, through - input.from);
+      const limit = Math.max(1, Math.floor(input.budget.available * 0.65));
+      const prior = (input.previous?.summary ?? '').slice(0, Math.floor(limit / 3));
+      const recent = prefix.map(item => JSON.stringify(item)).join('\\n').slice(-(limit - prior.length));
+      const {text} = await host['model.generate']({
+        modelId: input.modelId,
+        system: '将历史资料整理成交接摘要，分为目标、已验证进展、待办。',
+        prompt: '既有摘要\\n' + prior + '\\n近期记录节选\\n' + recent + '\\n' + (input.force ? '请进一步精简至 120 字以内。' : '不超过 300 字。'),
+      });
+      return {through, summary: text, state: {count: (input.previous?.state?.count ?? 0) + 1}};
+    }
+  };`,
+};
 async function compactionFixture(t: test.TestContext, options: {
   small?: boolean; rejectFirst?: boolean; fault?: string; simulateFailure?: boolean; timeout?: number; wait?: boolean; badHook?: boolean;
 } = {}) {
@@ -1127,7 +1150,7 @@ async function compactionFixture(t: test.TestContext, options: {
   const rows = historyRows(historyPrefix('main'), history, 0);
   await store.set([row('run:main', {id:'main', title:'Test', scope:'main', workspace:'Android',
     created:1, status:'idle', steps:0, inbox:[], historyCount:history.length}), ...rows]);
-  const sample = JSON.parse(await readFile('dist/plugins/compactor.json', 'utf8'));
+  const sample = compactorSample;
   const calls: string[] = [], generations: Request[] = [];
   let pending: AbortSignal | undefined;
   const {channel, nexus} = await setup({store, samples: [sample], pluginTimeoutMs: options.timeout,

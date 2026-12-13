@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { Workbench } from './workbench.js';
+import { Workbench } from './default/Workbench.js';
 import type { FrontendHost } from '../frontend-host/types.js';
 
 export function mount(container: HTMLElement, host: FrontendHost): () => void {

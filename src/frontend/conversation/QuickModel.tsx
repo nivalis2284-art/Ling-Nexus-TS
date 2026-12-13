@@ -1,3 +1,4 @@
+import {dismissDialog} from '../Dialog.js';
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Check, ChevronDown, Cpu, X } from 'lucide-react';
 import type { Channel, RunView, Snapshot } from '../../core/types.js';
@@ -20,6 +21,7 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
   const [position, setPosition] = useState<CSSProperties>({});
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
+  const dismiss = () => dismissDialog(panel.current, () => setOpen(false));
   const saving = useRef(false);
   const main = !run || run.scope === 'main';
   const selection = run?.modelId ?? (main ? state.settings.mainModelId : undefined);
@@ -43,7 +45,9 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
       const rect = trigger.current.getBoundingClientRect();
       const composer = document.querySelector<HTMLElement>('.conversation-composer');
       const composerTop = composer?.getBoundingClientRect().top || window.innerHeight - 16;
-      const left = Math.max(16, Math.min(rect.left, window.innerWidth - Math.min(330, window.innerWidth - 32) - 16));
+      const panelW = Math.min(330, window.innerWidth - 32);
+      const preferredLeft = rect.right > window.innerWidth / 2 ? rect.right - panelW : rect.left;
+      const left = Math.max(16, Math.min(preferredLeft, window.innerWidth - panelW - 16));
       if (rect.top > window.innerHeight / 2) {
         const above = Math.min(rect.top, composerTop);
         setPosition({left, bottom: window.innerHeight - above + 8, top: 'auto', maxHeight: Math.max(80, above - 24)});
@@ -62,7 +66,7 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
     const result = await invoke(channel, notify, reload, main ? 'conversation.model' : 'run.model', {runId: run?.id, modelId, effort: nextEffort});
     setBusy(false);
     saving.current = false;
-    if (result.ok && closeAfter) setOpen(false);
+    if (result.ok && closeAfter) dismiss();
   }
 
   return <div className="conversation-model">
@@ -72,14 +76,14 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
       <ChevronDown size={14} />
     </button>
     {open && <dialog ref={panel} className="conversation-popover conversation-model-panel" style={position} aria-label="模型和思考强度" aria-modal="true"
-      onKeyDown={event => {if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); setOpen(false);}}}
-      onCancel={event => {event.preventDefault(); setOpen(false);}}
+      onKeyDown={event => {if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); dismiss();}}}
+      onCancel={event => {event.preventDefault(); dismiss();}}
       onClick={event => {
         if (event.target !== event.currentTarget) return;
         const rect = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false);
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss();
       }}><div className="conversation-model-panel-inner">
-        <div className="conversation-panel-heading"><strong>模型</strong><button className="icon-button" type="button" aria-label="关闭" onClick={() => setOpen(false)}><X size={16} /></button></div>
+        <div className="conversation-panel-heading"><strong>模型</strong><button className="icon-button" type="button" aria-label="关闭" onClick={() => dismiss()}><X size={16} /></button></div>
         <div className="conversation-model-list">
           {!main && <button type="button" className="conversation-option" aria-pressed={!selection} disabled={busy || run?.archived} onClick={() => void save('', undefined, true)}>
             <span>默认模型</span>{!selection && <Check size={15} />}
@@ -88,7 +92,7 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
             <span>{item.label || item.model}<small>{state.providers.find(provider => provider.id === item.providerId)?.name}</small></span>
             {item.id === selection && <Check size={15} />}
           </button>)}
-          {!state.models.length && <div><p className="muted">请先在设置中添加模型。</p>{onSettings && <button type="button" className="button" onClick={() => {setOpen(false); onSettings();}}>前往设置</button>}</div>}
+          {!state.models.length && <div><p className="muted">请先在设置中添加模型。</p>{onSettings && <button type="button" className="button" onClick={() => {dismiss(); onSettings();}}>前往设置</button>}</div>}
         </div>
         {available.length > 0 && <div className="conversation-efforts">
           <strong>思考强度</strong>

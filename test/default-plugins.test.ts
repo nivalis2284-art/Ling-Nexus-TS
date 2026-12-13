@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +9,6 @@ import {Nexus} from '../src/core/nexus.js';
 import type {Snapshot} from '../src/core/types.js';
 import type { Storage } from '../src/core/storage.js';
 import { PluginSandbox, validatePackage, type PluginManifest, type PluginPackage } from '../src/plugins/index.js';
-import { manifest as memoryManifest } from '../samples/memory.js';
 import { manifest as webManifest } from '../samples/web.js';
 import { manifest as followupManifest } from '../samples/followup.js';
 
@@ -25,14 +25,26 @@ class MemoryStore implements Storage {
   }
 }
 
-async function sample(name: 'memory' | 'web' | 'followup', manifest: PluginManifest): Promise<PluginPackage> {
+async function sample(name: 'web' | 'followup', manifest: PluginManifest): Promise<PluginPackage> {
   const result = await build({ entryPoints: [`samples/${name}.ts`], bundle: true, platform: 'browser', target: 'es2022',
     write: false, format: 'iife', globalName: 'NexusSample', logLevel: 'silent' });
   return validatePackage({manifest, source: `${result.outputFiles[0].text}\nglobalThis.nexusPlugin = NexusSample.handlers;`});
 }
 
-test('the shared memory package recalls Chinese, indexes notes and falls back when embedding fails', async () => {
-  const pack = await sample('memory', memoryManifest);
+async function memoryExample(): Promise<PluginPackage | undefined> {
+  const entry = 'templates/plugin/examples/memory.ts';
+  if (!existsSync(entry)) return undefined;
+  const [mod, guest] = await Promise.all([
+    build({ entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'esm', logLevel: 'silent' }),
+    build({ entryPoints: [entry], bundle: true, platform: 'browser', target: 'es2022', write: false, format: 'iife', globalName: 'NexusSample', logLevel: 'silent' }),
+  ]);
+  const { manifest } = await import(`data:text/javascript;base64,${Buffer.from(mod.outputFiles[0].contents).toString('base64')}`);
+  return validatePackage({manifest, source: `${guest.outputFiles[0].text}\nglobalThis.nexusPlugin = NexusSample.handlers;`});
+}
+
+test('the shared memory package recalls Chinese, indexes notes and falls back when embedding fails', async t => {
+  const pack = await memoryExample();
+  if (!pack) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   for (const platform of ['desktop', 'android'] as const) {
     const store = new MemoryStore();
     let embeddingAvailable = true;
@@ -181,8 +193,9 @@ test('web search provider selection reaches the shared host on desktop and Andro
   }
 });
 
-test('memory tools browse recent records, filter Chinese and page through full text', async () => {
-  const pack = await sample('memory', memoryManifest);
+test('memory tools browse recent records, filter Chinese and page through full text', async t => {
+  const pack = await memoryExample();
+  if (!pack) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   for (const platform of ['desktop', 'android'] as const) {
     const extensions = new Extensions(platform, new MemoryStore(), new MemoryStore(), {
       embed: async () => [], schedule: async () => null, wake: async () => null,
@@ -200,7 +213,7 @@ test('memory tools browse recent records, filter Chinese and page through full t
     assert.equal(read.readOnly, true);
     assert.equal(remove.readOnly, false);
     assert.equal(remove.mutatesWorkspace, false);
-    const library = pack.manifest.pages?.find(page => page.id === 'library')?.records;
+    const library: NonNullable<PluginManifest['pages']>[number]['records'] = pack.manifest.pages?.find(item => item.id === 'library')?.records;
     assert.equal(library?.createTool, 'remember_note');
     assert.equal(library?.updateTool, 'update_memory');
     assert.equal(library?.removeTool, 'remove_memory');
@@ -249,8 +262,9 @@ async function builtSample(name: string): Promise<PluginPackage> {
   return validatePackage(JSON.parse(desktop.toString()));
 }
 
-test('structured memory edits and filters preserve old event data and recall beyond recent pages', async () => {
-  const pack = await builtSample('memory');
+test('structured memory edits and filters preserve old event data and recall beyond recent pages', async t => {
+  const pack = await memoryExample();
+  if (!pack) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   const store = new MemoryStore();
   const extensions = new Extensions('android', store, new MemoryStore(), {embed: async () => [], schedule: async () => null, wake: async () => null});
   await extensions.load([pack]);
@@ -461,8 +475,9 @@ test('followup restores hundreds of missing schedules and supports minute interv
   assert.equal((await store.list('wake:')).length, 427);
 });
 
-test('an embedding finishing after deletion does not restore a deleted note', async () => {
-  const pack = await sample('memory', memoryManifest);
+test('an embedding finishing after deletion does not restore a deleted note', async t => {
+  const pack = await memoryExample();
+  if (!pack) { t.skip('templates/plugin/examples/memory.ts excluded from release'); return; }
   const store = new MemoryStore();
   let finishEmbedding!: (value: number[]) => void;
   const embedding = new Promise<number[]>(resolve => { finishEmbedding = resolve; });
@@ -536,4 +551,27 @@ test('simultaneous reminder plans are independent and a failed delivery write is
   while ((await delivered()).length < 2 && Date.now() < deadline) await delay(50);
   assert(failedOnce);
   assert.deepEqual((await delivered()).map(item => item.text).sort(), ['定时跟进 · 同时到期', '定时跟进 · 需要重试']);
+});
+
+test('autoInstallSamples pre-installs followup (定时任务) and web (网页搜索) once and respects uninstall', async t => {
+  const followup = await builtSample('followup');
+  const web = await builtSample('web');
+  assert.equal(followup.manifest.name, '定时任务');
+  assert.equal(web.manifest.name, '网页搜索');
+  const store = new MemoryStore();
+  const secrets = new MemoryStore();
+  const first = new Nexus({platform: 'android', store, secrets, samples: [followup, web], autoInstallSamples: true});
+  await first.start();
+  const snap1 = await first.channel().call<Snapshot>('snapshot');
+  assert.deepEqual(snap1.plugins.map(p => [p.manifest.id, p.manifest.name, p.enabled]).sort(), [
+    ['followup', '定时任务', true],
+    ['web', '网页搜索', true],
+  ]);
+  await first.channel().call('plugin.uninstall', {id: 'web', removeData: true});
+  await first.close();
+  const second = new Nexus({platform: 'android', store, secrets, samples: [followup, web], autoInstallSamples: true});
+  t.after(() => second.close());
+  await second.start();
+  const snap2 = await second.channel().call<Snapshot>('snapshot');
+  assert.deepEqual(snap2.plugins.map(p => p.manifest.id), ['followup']);
 });
