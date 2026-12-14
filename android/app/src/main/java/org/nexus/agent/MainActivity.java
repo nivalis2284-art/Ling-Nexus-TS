@@ -108,7 +108,14 @@ public final class MainActivity extends Activity {
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets keyboard = insets.getInsets(WindowInsets.Type.ime());
                 view.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, keyboard.bottom));
-                return insets;
+                return new WindowInsets.Builder(insets)
+                        .setInsets(WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime(), android.graphics.Insets.NONE)
+                        .setInsetsIgnoringVisibility(WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout(), android.graphics.Insets.NONE)
+                        .setDisplayCutout(null)
+                        .build();
             });
         }
         WebSettings settings = webView.getSettings();

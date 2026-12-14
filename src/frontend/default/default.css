@@ -113,19 +113,19 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden; overflo
 .connection-view {height:100%;display:grid;place-content:center;justify-items:center;gap:12px}
 @media(max-width:860px) {
   :root {--card-padding:15px;--inner-gap:12px;--card-gap:14px}
-  .shell[data-compact] .canvas-header,.companion-head {height:calc(var(--header-h) + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
-  .shell[data-compact] .rail {padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
-  .shell[data-compact] .view-scroll,.conversation-scroll {padding:18px 14px calc(24px + env(safe-area-inset-bottom));scrollbar-gutter:auto}
-  .shell[data-compact] .companion-shell {max-width:100%;padding-bottom:env(safe-area-inset-bottom)}
-  .conversation-composer-wrap {padding:6px 14px max(env(safe-area-inset-bottom),12px)}
+  .shell[data-compact] .canvas-header,.companion-head {height:calc(var(--header-h) + var(--safe-top));padding-top:var(--safe-top)}
+  .shell[data-compact] .rail {padding-top:calc(12px + var(--safe-top));padding-bottom:calc(12px + var(--safe-bottom))}
+  .shell[data-compact] .view-scroll,.conversation-scroll {padding:18px 14px calc(24px + var(--safe-bottom));scrollbar-gutter:auto}
+  .shell[data-compact] .companion-shell {max-width:100%;padding-bottom:var(--safe-bottom)}
+  .conversation-composer-wrap {padding:6px 14px max(var(--safe-bottom),12px)}
   .fields,.settings-grid {grid-template-columns:1fr}
   .settings-inset {padding:14px 12px}
   .settings-item.settings-between {flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
   .settings-item.settings-between > .button.plain {padding-inline:0;text-align:left;justify-content:flex-start}
   .header-attention-btn {white-space:nowrap}
   .toolbar-status {font-size:11px;white-space:nowrap}
-  .workspace-toast {position:fixed;top:calc(var(--header-h) + 8px + env(safe-area-inset-top));left:50%;right:auto;bottom:auto;transform:translateX(-50%);width:max-content;max-width:92vw}
-  dialog[open] {inset:auto 0 0!important;margin:auto 0 0!important;width:100%!important;max-width:none!important;max-height:90dvh!important;border-radius:22px 22px 0 0!important;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  .workspace-toast {position:fixed;top:calc(var(--header-h) + 8px + var(--safe-top));left:50%;right:auto;bottom:auto;transform:translateX(-50%);width:max-content;max-width:92vw}
+  dialog[open] {inset:auto 0 0!important;margin:auto 0 0!important;width:100%!important;max-width:none!important;max-height:90dvh!important;border-radius:22px 22px 0 0!important;padding-bottom:max(20px,var(--safe-bottom))}
   dialog[open]::before {content:"";display:block;width:38px;height:4px;border-radius:4px;background:var(--line-strong);margin:10px auto 6px;flex:none}
   .plugin-detail .seg-bar button {font-size:12px}
   .workbench-dialog-inner {padding:8px 18px 12px}

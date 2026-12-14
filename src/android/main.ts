@@ -18,6 +18,7 @@ function syncSystemBars(): void {
 }
 
 async function main(): Promise<void> {
+  document.documentElement.dataset.nativeInsets = 'true';
   syncSystemBars();
   await bootFrontend(androidChannel(serviceChannel()), 'android');
 }

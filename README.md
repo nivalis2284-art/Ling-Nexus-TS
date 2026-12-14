@@ -8,7 +8,7 @@ Ling Nexus 是一个跑在自己设备上的个人 AI 助手，支持 Windows、
 
 去 GitHub [Releases](https://github.com/nivalis2284-art/Ling-Nexus-TS/releases) 页面下载对应平台的安装包：
 
-- **Windows（x64）**：下载 `Nexus_0.1.2_x64-setup.exe` 双击安装，支持 Windows 10 22H2 及 Windows 11。安装包自带 Node.js 和所有运行依赖，不用自己配环境（如果缺少 WebView2，安装程序会自动补装）。关掉主窗口后程序会缩进系统托盘继续在后台运行，右键托盘图标可以唤回窗口、打开安全模式或退出。
+- **Windows（x64）**：下载 `Nexus_0.1.3_x64-setup.exe` 双击安装，支持 Windows 10 22H2 及 Windows 11。安装包自带 Node.js 和所有运行依赖，不用自己配环境（如果缺少 WebView2，安装程序会自动补装）。关掉主窗口后程序会缩进系统托盘继续在后台运行，右键托盘图标可以唤回窗口、打开安全模式或退出。
 - **Android**：下载 `app-debug.apk` 直接安装，要求 Android 8.0 及以上。手机端自带本地数据库和完整内核，不连电脑也能独立运行。切到后台或息屏后任务会继续跑，通知栏可随时查看进度或停止。
 
 已安装旧版的用户，打开应用内「设置 → 检查更新」即可手动检查新版本并校验下载覆盖升级。

@@ -65,7 +65,7 @@
 .conversation-error { color: var(--danger, #d65c5c); white-space: pre-wrap; }
 .conversation-transfer, .conversation-composer-wrap { width: min(100%, 736px); margin: 0 auto; padding: 0 var(--space-4) var(--space-3); }
 .conversation-transfer { display: flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--text-ui, 14px); }
-.conversation-composer-wrap { flex: none; padding-bottom: max(var(--space-4), env(safe-area-inset-bottom)); }
+.conversation-composer-wrap { flex: none; padding-bottom: max(var(--space-4), var(--safe-bottom, env(safe-area-inset-bottom, 0px))); }
 .conversation-composer { position: relative; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--r-composer, 24px); background: var(--surface); }
 .conversation-composer:focus-within { border-color: var(--focus-ring, var(--accent)); }
 .conversation-composer.is-dragging { outline: 2px dashed var(--accent); outline-offset: 3px; }

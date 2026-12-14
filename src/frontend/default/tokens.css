@@ -124,5 +124,12 @@
   --dur-slow: 540ms;
   --dur-bar: 760ms;
 
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
   color-scheme: light;
+}
+:root[data-native-insets="true"] {
+  --safe-top: 0px;
+  --safe-bottom: 0px;
 }
