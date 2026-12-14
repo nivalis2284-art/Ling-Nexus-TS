@@ -1,6 +1,6 @@
 import { builtinSkills } from './builtin-skills.js';
 import { ChannelAdapters } from './channel-adapters.js';
-import { ModelProtocols, ModelGateway, validateProfile, type EmbeddingProfile, type ModelProfile } from '../model/index.js';
+import { GatewayError, ModelProtocols, ModelGateway, validateProfile, type EmbeddingProfile, type ModelProfile } from '../model/index.js';
 import { protocolResult } from '../model/protocols.js';
 import { validateTimeout } from '../model/requests.js';
 import { skillTarget, workspaceTargets } from './permission.js';
@@ -488,9 +488,23 @@ export class Nexus {
           : string(pending.apiKey, 'API 密钥').trim();
         return {connection, apiKey};
       });
-      const models = await withRequestSignal(this.lifecycle.signal, signal, requestSignal =>
-        this.gateway.fetchModels(connection, apiKey, requestSignal, {firstPageOnly: action === 'provider.test'}));
-      return action === 'provider.test' ? {success: true} : {models};
+      if (action === 'provider.test') {
+        const result = await withRequestSignal(this.lifecycle.signal, signal, requestSignal =>
+          this.gateway.testConnection(connection, apiKey, requestSignal));
+        return result.modelsEndpointSupported
+          ? {success: true}
+          : {success: true, note: '连接测试成功（该服务商未提供模型列表接口，请手动填写模型 ID）。'};
+      }
+      try {
+        const models = await withRequestSignal(this.lifecycle.signal, signal, requestSignal =>
+          this.gateway.fetchModels(connection, apiKey, requestSignal));
+        return {models};
+      } catch (error) {
+        if (error instanceof GatewayError && [404, 405, 501].includes(error.status ?? 0)) {
+          throw new GatewayError(`该服务商未提供模型列表接口（HTTP ${error.status}），请手动填写模型 ID。`, false, undefined, false, error.status);
+        }
+        throw error;
+      }
     }
     if (action === 'work.list') {
       this.requireDesktop();

@@ -1,4 +1,5 @@
 import {confirmAction} from '../confirm.js';
+import {Collapse} from '../Collapse.js';
 import {
   useCallback,
   useEffect,
@@ -281,16 +282,16 @@ function McpEditor({
             onChange={(event) => setTimeout(event.target.value)}
           />
         </Field>
-        {mutation === "some" && (
-          <Field label="指定工具名称（每行一个）" full>
-            <textarea
-              rows={2}
-              value={mutationNames}
-              onChange={(event) => setMutationNames(event.target.value)}
-            />
-          </Field>
-        )}
       </div>
+      <Collapse open={mutation === "some"} innerClassName="collapse-pad">
+        <Field label="指定工具名称（每行一个）" full>
+          <textarea
+            rows={2}
+            value={mutationNames}
+            onChange={(event) => setMutationNames(event.target.value)}
+          />
+        </Field>
+      </Collapse>
       <h4>{isHttp ? "HTTP 请求头" : "环境变量"}</h4>
       {rows.length > 0 && <>
         <table className="settings-mcp-values" aria-label={isHttp ? "HTTP 请求头" : "环境变量"}>
@@ -572,6 +573,7 @@ function SkillEditor({
             ))}
           </div>
         ) : null}
+      <Collapse open={Boolean(preview)} innerClassName="settings-form collapse-pad">
         {preview && (
           <>
             <div className="settings-row">
@@ -605,6 +607,7 @@ function SkillEditor({
             <pre className="settings-content">{preview.page.text}</pre>
           </>
         )}
+      </Collapse>
       </div>
     );
   const save = async (event: FormEvent) => {

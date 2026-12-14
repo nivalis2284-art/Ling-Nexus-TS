@@ -1,11 +1,11 @@
 import {confirmAction} from '../confirm.js';
+import { Collapse } from '../Collapse.js';
 import { unpackPlugin, pluginZipLimit } from "../../plugins/archive.js";
 import { Dialog } from "../Dialog.js";
 import { PluginCard } from "../PluginCard.js";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ChevronDown,
-  ChevronUp,
   Upload,
   Plug,
   Search,
@@ -275,49 +275,51 @@ export function Records({
                   {selected === item.id ? "收起原文" : "查看原文"}
                 </button>
               </div>
-              {selected === item.id && detail && (
-                <>
-                  <p className="settings-content">{detail.text}</p>
-                  <div className="settings-inline-actions">
-                    {definition?.updateTool && detail.form && (
-                      <button className="button" type="button" disabled={busy}
-                        onClick={() => setEdit({id: item.id, values: detail.form ?? {}})}>编辑{label}</button>
-                    )}
-                    {typeof detail.nextCursor === "number" && (
-                      <button
-                        className="button"
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void read(item.id, detail.nextCursor!)}
-                      >
-                        继续读取原文
-                      </button>
-                    )}
-                    {page.records?.removeTool && (
-                      <button
-                        className="button"
-                        type="button"
-                        disabled={busy}
-                        onClick={async () => {
-                          if (await confirmAction(`移出这条${label}？`))
-                            void invoke("remove", { id: item.id }).then(
-                              async (result) => {
-                                if (result.ok) {
-                                  setSelected(undefined);
-                                  setDetail(undefined);
-                                  await list(activeQuery);
-                                }
-                              },
-                            );
-                        }}
-                      >
-                        <Trash2 size={16} />
-                        移出{label}
-                      </button>
-                    )}
+              <Collapse open={selected === item.id && Boolean(detail)}>
+                {selected === item.id && detail && (
+                  <div className="settings-form collapse-pad">
+                    <p className="settings-content">{detail.text}</p>
+                    <div className="settings-inline-actions">
+                      {definition?.updateTool && detail.form && (
+                        <button className="button" type="button" disabled={busy}
+                          onClick={() => setEdit({id: item.id, values: detail.form ?? {}})}>编辑{label}</button>
+                      )}
+                      {typeof detail.nextCursor === "number" && (
+                        <button
+                          className="button"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void read(item.id, detail.nextCursor!)}
+                        >
+                          继续读取原文
+                        </button>
+                      )}
+                      {page.records?.removeTool && (
+                        <button
+                          className="button"
+                          type="button"
+                          disabled={busy}
+                          onClick={async () => {
+                            if (await confirmAction(`移出这条${label}？`))
+                              void invoke("remove", { id: item.id }).then(
+                                async (result) => {
+                                  if (result.ok) {
+                                    setSelected(undefined);
+                                    setDetail(undefined);
+                                    await list(activeQuery);
+                                  }
+                                },
+                              );
+                          }}
+                        >
+                          <Trash2 size={16} />
+                          移出{label}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </>
-              )}
+                )}
+              </Collapse>
             </article>
           ))}
           {typeof next === "number" && (
@@ -350,6 +352,7 @@ export function ImportPlugin({
   const [error, setError] = useState("");
   const { busy, call } = useAction({ ...props, notify: setError });
   const [source, setSource] = useState("");
+  const [fileName, setFileName] = useState("");
   const fileRead = useRef(0);
   const install = async (event: FormEvent) => {
     event.preventDefault();
@@ -392,32 +395,39 @@ export function ImportPlugin({
         onSubmit={(event) => void install(event)}
       >
         <Field label="插件文件" hint="选择 .json 或 .zip 文件，或直接粘贴 JSON。请先审阅内容，同 ID 的插件将更新并保留设置与数据。">
-          <input
-            type="file"
-            disabled={busy}
-            accept=".json,.zip,application/json,application/zip"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              setError("");
-              const ticket = ++fileRead.current;
-              setSource("");
-              if (/\.zip$/i.test(file.name) && file.size > pluginZipLimit) {
-                setError("插件 ZIP 超过 4 MiB");
-                return;
-              }
-              const loading = /\.zip$/i.test(file.name)
-                ? file.arrayBuffer().then(data => JSON.stringify(unpackPlugin(new Uint8Array(data))))
-                : file.text();
-              void loading.then(value => {
-                if (ticket === fileRead.current) setSource(value);
-              }).catch(error => {
-                if (ticket === fileRead.current) setError(String(error));
-              });
-            }}
-          />
+          <div className="file-picker-box">
+            <input
+              type="file"
+              disabled={busy}
+              accept=".json,.zip,application/json,application/zip"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setError("");
+                setFileName(file.name);
+                const ticket = ++fileRead.current;
+                setSource("");
+                if (/\.zip$/i.test(file.name) && file.size > pluginZipLimit) {
+                  setError("插件 ZIP 超过 4 MiB");
+                  return;
+                }
+                const loading = /\.zip$/i.test(file.name)
+                  ? file.arrayBuffer().then(data => JSON.stringify(unpackPlugin(new Uint8Array(data))))
+                  : file.text();
+                void loading.then(value => {
+                  if (ticket === fileRead.current) setSource(value);
+                }).catch(error => {
+                  if (ticket === fileRead.current) setError(String(error));
+                });
+              }}
+            />
+            <span className="file-picker-btn" aria-hidden="true"><Upload size={15} />选择文件</span>
+            <span className="file-picker-name truncate" aria-hidden="true">{fileName || "未选择 .json 或 .zip 文件"}</span>
+          </div>
         </Field>
-        <Review source={source}/>
+        <Collapse open={Boolean(source.trim())}>
+          <div className="collapse-pad"><Review source={source}/></div>
+        </Collapse>
         <Field label="插件 JSON">
           <textarea
             rows={8}
@@ -674,18 +684,19 @@ function PluginUsage({
       && !subscriptions.length && !services.length && !domains)
     return null;
   return (
-    <div className="settings-form">
+    <div className="collapse-group">
       <button
         className="settings-disclosure"
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {open ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        <ChevronDown size={16} className="chev" />
         查看工具与运行时机
       </button>
-      {open && (
-        <div className="settings-inset settings-form">
+      <Collapse open={open}>
+        <div className="collapse-pad">
+          <div className="settings-inset settings-form">
           {capabilities.length > 0 && (
             <>
               <h4>声明的能力</h4>
@@ -806,7 +817,8 @@ function PluginUsage({
               : "插件当前不会参与运行。"}
           </p>
         </div>
-      )}
+        </div>
+      </Collapse>
     </div>
   );
 }
@@ -840,30 +852,39 @@ export function PluginDetail({
   const page = pages.find((item) => item.id === pageId);
   return (
     <section className="card settings-section">
-      <div className="settings-row settings-between">
-        <div>
-          <div className="settings-row">
-            <h2 className="settings-wrap">{plugin.manifest.name}</h2>
-            <PluginType plugin={plugin} />
-          </div>
-          <p className="muted">
+      {overviewOnly ? (
+        <div className="settings-row settings-between">
+          <p className="muted settings-wrap">
             {plugin.manifest.id} · {plugin.manifest.version}
           </p>
+          <PluginType plugin={plugin} />
         </div>
-        <button
-          className="button"
-          type="button"
-          disabled={busy || !plugin.available}
-          onClick={() =>
-            void call("plugin.enable", {
-              id: plugin.manifest.id,
-              enabled: !plugin.enabled,
-            })
-          }
-        >
-          {plugin.enabled ? "停用" : "启用"}
-        </button>
-      </div>
+      ) : (
+        <div className="settings-row settings-between">
+          <div>
+            <div className="settings-row">
+              <h2 className="settings-wrap">{plugin.manifest.name}</h2>
+              <PluginType plugin={plugin} />
+            </div>
+            <p className="muted">
+              {plugin.manifest.id} · {plugin.manifest.version}
+            </p>
+          </div>
+          <button
+            className="button"
+            type="button"
+            disabled={busy || !plugin.available}
+            onClick={() =>
+              void call("plugin.enable", {
+                id: plugin.manifest.id,
+                enabled: !plugin.enabled,
+              })
+            }
+          >
+            {plugin.enabled ? "停用" : "启用"}
+          </button>
+        </div>
+      )}
       {!plugin.available && <p className="muted">此插件在当前设备不可用。</p>}
       {pages.length === 1 && pages[0].description && !page && (
         <p className="muted">{pages[0].description}</p>
@@ -978,45 +999,49 @@ export function PluginDetail({
         ))}
       <PluginSettings props={props} plugin={plugin} page={page} />
       </>}
-      <button
-        className="settings-disclosure"
-        type="button"
-        aria-expanded={uninstall}
-        onClick={() => setUninstall(!uninstall)}
-      >
-        {uninstall ? <ChevronUp size={16} /> : <ChevronDown size={16} />}卸载
-      </button>
-      {uninstall && (
-        <div className="settings-inset settings-form">
-          <p className="muted">卸载会停用插件并清理配置与凭据。</p>
-          <Check checked={removeData} onChange={setRemoveData}>
-            同时删除插件存储数据
-          </Check>
-          <div>
-            <button
-              className="button"
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                if (
-                  await confirmAction(
-                    `卸载“${plugin.manifest.name}”？此操作会${removeData ? "删除" : "保留"}插件存储数据。`,
-                  )
-                )
-                  void call("plugin.uninstall", {
-                    id: plugin.manifest.id,
-                    removeData,
-                  }).then((result) => {
-                    if (result.ok) onUninstalled();
-                  });
-              }}
-            >
-              <Trash2 size={16} />
-              卸载插件
-            </button>
+      <div className="collapse-group">
+        <button
+          className="settings-disclosure"
+          type="button"
+          aria-expanded={uninstall}
+          onClick={() => setUninstall(!uninstall)}
+        >
+          <ChevronDown size={16} className="chev" />卸载
+        </button>
+        <Collapse open={uninstall}>
+          <div className="collapse-pad">
+            <div className="settings-inset settings-form">
+              <p className="muted">卸载会停用插件并清理配置与凭据。</p>
+              <Check checked={removeData} onChange={setRemoveData}>
+                同时删除插件存储数据
+              </Check>
+              <div>
+                <button
+                  className="button danger"
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      await confirmAction(
+                        `卸载“${plugin.manifest.name}”？此操作会${removeData ? "删除" : "保留"}插件存储数据。`,
+                      )
+                    )
+                      void call("plugin.uninstall", {
+                        id: plugin.manifest.id,
+                        removeData,
+                      }).then((result) => {
+                        if (result.ok) onUninstalled();
+                      });
+                  }}
+                >
+                  <Trash2 size={16} />
+                  卸载插件
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        </Collapse>
+      </div>
     </section>
   );
 }

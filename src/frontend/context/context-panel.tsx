@@ -89,7 +89,7 @@ function ContextContents({props, run}: {props: PanelProps; run: RunView}): React
   const validCheckpoint = checkpoint && checkpoint.through === run.compressedThrough;
 
   return <div className="context-panel">
-    <div className="context-section-heading"><div><h3>上下文占用</h3>{usageText && <p className="context-caption">累计用量 · {usageText} token</p>}</div>
+    <div className="context-section-heading"><div><h3>上下文占用</h3><p className="context-caption">{usageText ? `累计用量 · ${usageText} token` : '实时上下文预览'}</p></div>
       <button type="button" className="icon-button" onClick={refresh} disabled={loading} aria-label="刷新上下文" title="刷新上下文"><RefreshCw size={16} /></button></div>
     {loading && <p className="muted">{context ? '正在刷新上下文…' : '正在读取上下文…'}</p>}
     {error && <p role="alert" className="context-error">{error}</p>}

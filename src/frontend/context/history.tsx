@@ -1,4 +1,5 @@
 import {confirmAction} from '../confirm.js';
+import { Collapse } from '../Collapse.js';
 import * as React from 'react';
 import { RotateCcw, Trash2 } from 'lucide-react';
 import type { HistoryTurn } from '../../core/history.js';
@@ -161,9 +162,15 @@ export function TurnHistory({props, run}: {props: PanelProps; run: RunView}): Re
       </div>
       <div className="context-meta">{turn.at !== undefined && <time dateTime={new Date(turn.at).toISOString()}>{new Date(turn.at).toLocaleString('zh-CN')}</time>}
         {turn.start < run.compressedThrough && <span className="context-badge">已压缩</span>}</div>
-      <button type="button" className="button small" disabled={reading !== undefined || !currentView} onClick={() => void openTurn(turn)}>
-        {reading === turn.start ? '正在读取…' : opened === turn.start ? '收起内容' : '查看内容'}</button>
-      {opened === turn.start && messages[turn.start]?.map((message, index) => <MessagePreview key={index} message={message} props={props} runId={run.id} />)}
+      <div className="collapse-group">
+        <button type="button" className="button small" disabled={reading !== undefined || !currentView} onClick={() => void openTurn(turn)}>
+          {reading === turn.start ? '正在读取…' : opened === turn.start ? '收起内容' : '查看内容'}</button>
+        <Collapse open={opened === turn.start && Boolean(messages[turn.start])}>
+          <div className="context-stack collapse-pad">
+            {messages[turn.start]?.map((message, index) => <MessagePreview key={index} message={message} props={props} runId={run.id} />)}
+          </div>
+        </Collapse>
+      </div>
     </article>)}
     {next !== undefined && <button type="button" className="button small" disabled={loading || !currentView} onClick={() => void load(next)}>{loading ? '正在读取…' : '加载更早轮次'}</button>}
   </div>;
@@ -218,9 +225,15 @@ export function RequestHistory({props, run}: {props: PanelProps; run: RunView}):
       <div className="context-section-heading"><strong>{request.model}</strong><span className="context-badge">{requestStatus[request.status]}</span></div>
       <p className="context-caption">{new Date(request.createdAt).toLocaleString('zh-CN')} · {request.purpose === 'plugin' ? `插件 ${request.pluginId}` : request.purpose === 'compaction' ? '压缩' : '生成'} · 第 {request.attempt} 次尝试 · {request.protocol}</p>
       {request.error && <p className="context-error">{request.error}</p>}
-      <button type="button" className="button small" disabled={busy} onClick={() => void inspect(request.id)}>{selected === request.id ? '收起请求' : '查看请求'}</button>
-      {selected === request.id && (detail === undefined ? <p className="muted">正在读取请求…</p> : detail === null ? <p className="muted">请求记录已不存在。</p>
-        : <p className="context-text context-caption">请求地址 {detail.url}</p>)}
+      <div className="collapse-group">
+        <button type="button" className="button small" disabled={busy} onClick={() => void inspect(request.id)}>{selected === request.id ? '收起请求' : '查看请求'}</button>
+        <Collapse open={selected === request.id}>
+          <div className="collapse-pad">
+            {detail === undefined ? <p className="muted">正在读取请求…</p> : detail === null ? <p className="muted">请求记录已不存在。</p>
+              : <p className="context-text context-caption">请求地址 {detail.url}</p>}
+          </div>
+        </Collapse>
+      </div>
     </article>)}
     {next && <button type="button" className="button small" disabled={busy} onClick={() => void load(next)}>加载更早记录</button>}
   </div>;

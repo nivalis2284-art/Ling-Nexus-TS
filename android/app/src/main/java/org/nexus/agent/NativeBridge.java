@@ -116,6 +116,12 @@ final class NativeBridge implements WebViewCompat.WebMessageListener, AutoClosea
             if (!(service == null ? activityCapability(action) : runtimeCapability(action))) {
                 throw new JSONException("Capability unavailable in this runtime");
             }
+            if (action.equals("activity.systemBars")) {
+                if (activity == null) throw new JSONException("Capability unavailable in this runtime");
+                activity.applySystemBars(value.optBoolean("dark", false));
+                send(reply, id, "result", true, generation, null);
+                return;
+            }
             if (action.equals("activity.agent.call") || action.equals("activity.agent.events")) {
                 if (activity == null) throw new JSONException("Capability unavailable in this runtime");
                 if (action.equals("activity.agent.call")) {
@@ -420,9 +426,9 @@ final class NativeBridge implements WebViewCompat.WebMessageListener, AutoClosea
 
     static boolean activityCapability(String action) {
         return switch (action) {
-            case "activity.agent.call", "activity.agent.events", "storage.export", "storage.restore.select",
-                    "storage.restore.commit", "attachment.export", "frontend.list", "frontend.import", "frontend.select",
-                    "frontend.remove", "update.install" -> true;
+            case "activity.agent.call", "activity.agent.events", "activity.systemBars", "storage.export",
+                    "storage.restore.select", "storage.restore.commit", "attachment.export", "frontend.list",
+                    "frontend.import", "frontend.select", "frontend.remove", "update.install" -> true;
             default -> false;
         };
     }

@@ -1,4 +1,5 @@
 import {confirmAction} from '../confirm.js';
+import {Collapse} from '../Collapse.js';
 import * as React from 'react';
 import { Archive, ArrowLeft, Pause, Play, Plus, Square, Trash2 } from 'lucide-react';
 import type { RequestView, RunView, WorkStep } from '../../core/types.js';
@@ -70,13 +71,15 @@ function FileChanges({props, run}: {props: WorkPanelProps; run: RunView}) {
       {row.undone ? <span className="muted">已撤销</span> : row.undoable === false
         ? <span className="muted">文件变更超过快照上限，无法撤销。</span>
         : <div className="context-actions"><button type="button" className="button small" disabled={busy} onClick={() => void performChange(row.id)}>预览撤销</button></div>}
-      {preview?.id === row.id && <>
-        <FileDiffs files={preview.diff.files ?? []} />
-        <div className="context-actions">
-          <button type="button" className="button small danger" disabled={busy} onClick={() => void performChange(row.id, true)}>撤销这次文件变更</button>
-          <button type="button" className="button small" disabled={busy} onClick={() => setPreview(undefined)}>返回</button>
-        </div>
-      </>}
+      <Collapse open={preview?.id === row.id} innerClassName="context-stack collapse-pad">
+        {preview?.id === row.id && <>
+          <FileDiffs files={preview.diff.files ?? []} />
+          <div className="context-actions">
+            <button type="button" className="button small danger" disabled={busy} onClick={() => void performChange(row.id, true)}>撤销这次文件变更</button>
+            <button type="button" className="button small" disabled={busy} onClick={() => setPreview(undefined)}>返回</button>
+          </div>
+        </>}
+      </Collapse>
     </article>)}
   </section>;
 }

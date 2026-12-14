@@ -84,7 +84,10 @@ export function PluginWing({props, plugin, close, mobile}: Selection & {close: (
   const labels = ['数据记录' + (count === undefined || records.length !== 1 ? '' : ' (' + count + ')'), '插件设置', '概览与权限'];
 
   return <section className={'plugin-detail settings-form' + (mobile ? ' p2-page' : '')}>
-    <div className="settings-row settings-between"><strong>{plugin.manifest.name}</strong><PluginType plugin={plugin} /></div>
+    {!mobile && <div className="settings-row settings-between">
+      <div className="settings-row"><strong>{plugin.manifest.name}</strong><PluginType plugin={plugin} /></div>
+      <PluginToggle props={props} plugin={plugin} />
+    </div>}
     <Tabs active={tab} choose={setTab} label="插件详情分区" options={labels} />
     <div ref={tabHostRef} className={motion}>
       <div hidden={current !== 0} className="settings-form">

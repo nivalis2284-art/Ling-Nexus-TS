@@ -2,6 +2,7 @@ import { useState, type ComponentType } from 'react';
 import { CheckCircle2, ChevronDown, FileCode2, FilePenLine, FileSearch, Globe, HelpCircle, Play, Search, Terminal, Wrench, XCircle } from 'lucide-react';
 import type { Channel, FileDiff, RequestView, RunView } from '../../core/types.js';
 import type { ToolCall, ToolResult } from '../../model/types.js';
+import { Collapse } from '../Collapse.js';
 import { invoke, pretty, toolLabel, usePresence, type Notify } from './shared.js';
 
 type Result = ToolResult;
@@ -81,19 +82,21 @@ export function PagedOutput({channel, runId, id, type}: {channel: Channel; runId
     {!page && <div className="conversation-output-actions">
       <button type="button" className="button small" disabled={busy} onClick={() => void load(0)}>{type === 'tool' ? '读取工具原文' : '读取完整日志'}</button>
     </div>}
-    {page && <>
-      {page.status && <div className="conversation-meta">
-        {{running: '运行中', exited: page.exitCode === 0 ? '已退出' : '执行失败', stopped: '已停止', timed_out: '执行超时', failed: '执行失败', unknown: '退出状态未知'}[page.status]}
-        {page.exitCode != null && ' · 退出码 ' + page.exitCode}{page.signal && ' · ' + page.signal}
-      </div>}
-      {page.logTruncated && <p className="conversation-meta">日志达到存储上限，仅保留前段。</p>}
-      {page.error && <p role="alert" className="conversation-output-error">{page.error}</p>}
-      <pre>{page.output ?? page.text}</pre>
-      <div className="conversation-output-actions">
-        <button type="button" className="button small" disabled={busy} onClick={() => void load(offset)}>刷新当前页</button>
-        {page.more && <button type="button" className="button small" disabled={busy} onClick={() => void load(page.nextOffset)}>下一页</button>}
-      </div>
-    </>}
+    <Collapse open={Boolean(page)} innerClassName="collapse-pad">
+      {page && <>
+        {page.status && <div className="conversation-meta">
+          {{running: '运行中', exited: page.exitCode === 0 ? '已退出' : '执行失败', stopped: '已停止', timed_out: '执行超时', failed: '执行失败', unknown: '退出状态未知'}[page.status]}
+          {page.exitCode != null && ' · 退出码 ' + page.exitCode}{page.signal && ' · ' + page.signal}
+        </div>}
+        {page.logTruncated && <p className="conversation-meta">日志达到存储上限，仅保留前段。</p>}
+        {page.error && <p role="alert" className="conversation-output-error">{page.error}</p>}
+        <pre>{page.output ?? page.text}</pre>
+        <div className="conversation-output-actions">
+          <button type="button" className="button small" disabled={busy} onClick={() => void load(offset)}>刷新当前页</button>
+          {page.more && <button type="button" className="button small" disabled={busy} onClick={() => void load(page.nextOffset)}>下一页</button>}
+        </div>
+      </>}
+    </Collapse>
     {error && <p role="alert" className="conversation-output-error">{error}</p>}
   </div>;
 }

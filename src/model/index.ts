@@ -56,7 +56,7 @@ async function checkedResponse(fetcher: typeof fetch, url: string, init: Request
     const retryAfterMs = retryAfter === null ? undefined : /^\d+(?:\.\d+)?$/.test(retryAfter.trim())
       ? Number(retryAfter) * 1_000 : Math.max(0, Date.parse(retryAfter) - Date.now());
     throw new GatewayError(`HTTP ${response.status} ${response.statusText}: ${reason}`,
-      retryableStatus(response.status), retryAfterMs, contextOverflow(reason));
+      retryableStatus(response.status), retryAfterMs, contextOverflow(reason), response.status);
   }
   return response;
 }
@@ -174,6 +174,68 @@ function retryDelay(failure: GatewayError, attempt: number): number {
   return Math.max(1_000 * 2 ** attempt, provider !== undefined && Number.isFinite(provider) ? provider : 0);
 }
 
+function envelopeError(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const err = record.error;
+  if (err && typeof err === 'object') {
+    const raw = (err as Record<string, unknown>).message;
+    const msg = typeof raw === 'string' && raw.trim() ? raw.trim() : JSON.stringify(err);
+    return msg || '服务商返回错误';
+  }
+  if (typeof err === 'string' && err.trim()) return err.trim();
+  if (record.success === false) {
+    const raw = typeof record.msg === 'string' && record.msg.trim()
+      ? record.msg.trim()
+      : typeof record.message === 'string' && record.message.trim()
+        ? record.message.trim()
+        : '服务商返回错误';
+    return raw;
+  }
+  return undefined;
+}
+
+function isAuthErrorBody(body: string): boolean {
+  return /\b(api[_ ]?key[_ ]?invalid|invalid[_ ]?api[_ ]?key|invalid[_ ]?token|unauthenticated|unauthorized|authentication[_ ]?(?:error|failed)|permission[_ ]?denied|access[_ ]?denied|invalid[_ ]?auth)\b|未收到\s*authorization|鉴权失败|认证失败|密钥无效/i.test(body);
+}
+
+function parseModelList(value: unknown): {ids: string[]; hasMore: boolean; lastId?: string} {
+  if (!value || typeof value !== 'object') throw new GatewayError('Model list response does not contain model IDs');
+  const envelope = envelopeError(value);
+  if (envelope) throw new GatewayError(envelope);
+  const record = value as Record<string, unknown>;
+  const list = Array.isArray(value)
+    ? value
+    : Array.isArray(record.data)
+      ? record.data
+      : Array.isArray(record.models)
+        ? record.models
+        : undefined;
+  if (!list) throw new GatewayError('Model list response does not contain model IDs');
+  const ids: string[] = [];
+  for (const item of list) {
+    if (typeof item === 'string' && item.trim()) {
+      ids.push(item.trim());
+    } else if (item && typeof item === 'object') {
+      const entry = item as Record<string, unknown>;
+      const raw = typeof entry.id === 'string' && entry.id.trim()
+        ? entry.id.trim()
+        : typeof entry.model === 'string' && entry.model.trim()
+          ? entry.model.trim()
+          : typeof entry.name === 'string' && entry.name.trim()
+            ? entry.name.trim().replace(/^models\//, '')
+            : '';
+      if (raw) ids.push(raw);
+    }
+  }
+  if (list.length > 0 && ids.length === 0) throw new GatewayError('Model list response does not contain model IDs');
+  return {
+    ids,
+    hasMore: !Array.isArray(value) && record.has_more === true,
+    lastId: !Array.isArray(value) && typeof record.last_id === 'string' ? record.last_id : undefined,
+  };
+}
+
 export class ModelGateway {
   private readonly fetcher: typeof fetch;
 
@@ -275,31 +337,27 @@ export class ModelGateway {
     const deadline = modelAttempt(options.timeoutMs ?? modelListTimeoutMs, signal);
     try {
       for (let page = 0; ; page++) {
-        let value: {data?: unknown; has_more?: unknown; last_id?: unknown} | undefined;
+        let parsed: {ids: string[]; hasMore: boolean; lastId?: string} | undefined;
         for (let attempt = 0; ; attempt++) {
           try {
             const response = await modelResponse(this.fetcher, url.toString(), {headers}, deadline.signal);
             const body = await modelListBody(response, deadline.signal);
-            if (!response.ok) throw new GatewayError(`HTTP ${response.status} ${response.statusText}: ${body}`, retryableStatus(response.status));
-            value = JSON.parse(body) as typeof value;
-            if (!value || !Array.isArray(value.data) || !value.data.every(item =>
-              item && typeof item === 'object' && typeof item.id === 'string' && item.id.trim())) {
-              throw new GatewayError('Model list response does not contain model IDs');
-            }
+            if (!response.ok) throw new GatewayError(`HTTP ${response.status} ${response.statusText}: ${body}`, retryableStatus(response.status), undefined, false, response.status);
+            parsed = parseModelList(JSON.parse(body));
             break;
           } catch (error) {
             aborted(deadline.signal);
             if (error instanceof Error && error.name === 'AbortError') throw error;
             const failure = error instanceof GatewayError ? error : new GatewayError(String(error));
-            if (!failure.retryable || attempt >= 2) throw new GatewayError(redact(failure.message, secrets), failure.retryable);
+            if (!failure.retryable || attempt >= 2) throw new GatewayError(redact(failure.message, secrets), failure.retryable, failure.retryAfterMs, failure.contextOverflow, failure.status);
             await waitForRetry(150 * 2 ** attempt, deadline.signal);
           }
         }
-        for (const item of value.data as {id: string}[]) models.add(item.id);
-        if (options.firstPageOnly || connection.protocol !== 'anthropic_messages' || value.has_more !== true) break;
-        if (typeof value.last_id !== 'string' || !value.last_id || cursors.has(value.last_id)) break;
-        cursors.add(value.last_id);
-        url.searchParams.set('after_id', value.last_id);
+        for (const id of parsed.ids) models.add(id);
+        if (options.firstPageOnly || connection.protocol !== 'anthropic_messages' || !parsed.hasMore) break;
+        if (!parsed.lastId || cursors.has(parsed.lastId)) break;
+        cursors.add(parsed.lastId);
+        url.searchParams.set('after_id', parsed.lastId);
         if ((page + 1) % 100 === 0) await waitForRetry(0, deadline.signal);
       }
       return [...models];
@@ -309,6 +367,67 @@ export class ModelGateway {
         if (models.size) return [...models];
         throw new GatewayError(`Model list request timed out after ${(options.timeoutMs ?? modelListTimeoutMs) / 1000} seconds`);
       }
+      throw error;
+    } finally { deadline.close(); }
+  }
+
+  async testConnection(
+    connection: Pick<ModelProfile, 'protocol' | 'baseUrl'>,
+    apiKey: string,
+    signal?: AbortSignal,
+    options: {timeoutMs?: number} = {},
+  ): Promise<{modelsEndpointSupported: boolean}> {
+    const totalTimeoutMs = options.timeoutMs ?? modelListTimeoutMs;
+    const startedAt = Date.now();
+    try {
+      await this.fetchModels(connection, apiKey, signal, {firstPageOnly: true, timeoutMs: totalTimeoutMs});
+      return {modelsEndpointSupported: true};
+    } catch (error) {
+      if (!(error instanceof GatewayError) || ![404, 405, 501].includes(error.status ?? 0)) throw error;
+    }
+    const remainingMs = totalTimeoutMs - (Date.now() - startedAt);
+    if (remainingMs <= 0) {
+      throw new GatewayError(`Connection test timed out after ${totalTimeoutMs / 1000} seconds`);
+    }
+    const suffix = connection.protocol === 'anthropic_messages'
+      ? 'messages'
+      : connection.protocol === 'openai_responses'
+        ? 'responses'
+        : 'chat/completions';
+    const probeUrl = endpoint(connection.baseUrl, suffix);
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+      ...authorization(connection.protocol, apiKey),
+      ...(connection.protocol === 'anthropic_messages' ? {'anthropic-version': '2023-06-01'} : {}),
+    };
+    const secrets = routeSecrets(connection.baseUrl, apiKey);
+    const deadline = modelAttempt(remainingMs, signal);
+    try {
+      const response = await modelResponse(this.fetcher, probeUrl, {method: 'POST', headers, body: '{}'}, deadline.signal);
+      const body = await modelListBody(response, deadline.signal);
+      if (response.ok) {
+        let parsed: unknown;
+        try { parsed = JSON.parse(body); } catch { parsed = undefined; }
+        const err = envelopeError(parsed);
+        if (err) throw new GatewayError(redact(err, secrets), false, undefined, false, response.status);
+        return {modelsEndpointSupported: false};
+      }
+      if ((response.status === 400 || response.status === 422) && !isAuthErrorBody(body)) {
+        return {modelsEndpointSupported: false};
+      }
+      throw new GatewayError(
+        redact(`HTTP ${response.status} ${response.statusText}: ${body}`, secrets),
+        retryableStatus(response.status),
+        undefined,
+        false,
+        response.status,
+      );
+    } catch (error) {
+      aborted(signal);
+      if (deadline.timedOut() && !signal?.aborted) {
+        throw new GatewayError(`Connection test timed out after ${totalTimeoutMs / 1000} seconds`);
+      }
+      if (error instanceof GatewayError) throw new GatewayError(redact(error.message, secrets), error.retryable, error.retryAfterMs, error.contextOverflow, error.status);
       throw error;
     } finally { deadline.close(); }
   }

@@ -78,7 +78,7 @@ export function Disclosure({ title, children, defaultOpen = false, unmountOnClos
     const animate = typeof document !== 'undefined' && Boolean(document.querySelector('.shell'))
       && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     if (!animate) { setRendered(false); return; }
-    const timer = window.setTimeout(() => setRendered(false), 340);
+    const timer = window.setTimeout(() => setRendered(false), 390);
     return () => clearTimeout(timer);
   }, [open, rendered]);
 

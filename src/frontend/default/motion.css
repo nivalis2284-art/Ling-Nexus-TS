@@ -50,13 +50,13 @@
 }
 
 @keyframes dialog-card-in {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.972); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes dialog-card-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(10px); }
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.982); }
 }
 
 @keyframes backdrop-in {
@@ -70,23 +70,43 @@
 }
 
 @keyframes sheet-in {
-  from { transform: translateY(102%); }
-  to { transform: translateY(0); }
+  from { transform: translate3d(0, 100%, 0); opacity: 0.96; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
 }
 
 @keyframes sheet-out {
-  from { transform: translateY(0); }
-  to { transform: translateY(104%); }
+  from { transform: translate3d(0, 0, 0); opacity: 1; }
+  to { transform: translate3d(0, 100%, 0); opacity: 0.92; }
+}
+
+@keyframes sheet-item-in {
+  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes check-pop {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
 }
 
 @keyframes popover-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.955); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.962); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 }
 
 @keyframes popover-out {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(8px) scale(0.965); }
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.976); }
+}
+
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translate3d(0, -7px, 0) scale(0.964); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes dropdown-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, -5px, 0) scale(0.978); }
 }
 
 @keyframes toast-in {
@@ -157,7 +177,15 @@
   animation: emblem-bloom 620ms var(--ease-spring) both;
 }
 
-/* Smooth CSS Grid-Row Accordions (Thinking, Tool Timeline, Disclosures) */
+/* Smooth CSS Grid-Row Accordions (Thinking, Tool Timeline, Disclosures, Expandable Cards) */
+.collapse-group {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+.collapse-pad {
+  padding-top: 12px;
+}
 .accordion-body {
   display: grid;
   grid-template-rows: 0fr;
@@ -173,12 +201,14 @@
 .accordion-inner {
   overflow: hidden;
   min-height: 0;
+  padding: 2px;
+  margin: -2px;
 }
 .accordion-inner > * {
-  transform: translateY(-6px);
-  transition: transform 360ms var(--ease-fluid);
+  transform: translateY(-5px);
+  transition: transform 380ms var(--ease-fluid);
 }
-.accordion-body.open .accordion-inner > * {
+.accordion-body.open > .accordion-inner > * {
   transform: translateY(0);
 }
 .chev {
@@ -235,11 +265,11 @@
 .nav-active-pill::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: 4px;
   top: 9px;
   bottom: 9px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 3px;
   background: var(--iris-500);
 }
 .nav-active-pill.ready { opacity: 1; }
@@ -307,6 +337,9 @@
 .conversation-message-actions {
   transition: opacity 220ms var(--ease-fluid), transform 260ms var(--ease-fluid);
 }
+.conversation-message-actions:not([hidden]) {
+  animation: popover-in 210ms var(--ease-popover) both;
+}
 
 /* Shortcuts & Model Popover Smooth Entrance / Exit */
 .conversation-shortcuts {
@@ -358,10 +391,59 @@
 
 dialog.conversation-model-panel[open] {
   transform-origin: bottom right;
-  animation: popover-in 320ms var(--ease-spring) both;
+  will-change: transform, opacity;
+  animation: popover-in 280ms var(--ease-popover) both;
 }
 dialog.conversation-model-panel[open].leave {
-  animation: popover-out 200ms var(--ease-exit) both;
+  animation: popover-out 185ms var(--ease-exit) both;
+}
+dialog.conversation-model-panel.is-below[open] {
+  transform-origin: top right;
+  animation: dropdown-in 280ms var(--ease-popover) both;
+}
+dialog.conversation-model-panel.is-below[open].leave {
+  animation: dropdown-out 185ms var(--ease-exit) both;
+}
+dialog.select-popover[open] {
+  transform-origin: top left;
+  will-change: transform, opacity;
+  animation: dropdown-in 280ms var(--ease-popover) both;
+}
+dialog.select-popover[open].leave {
+  animation: dropdown-out 185ms var(--ease-exit) both;
+}
+dialog.select-popover.is-above[open] {
+  transform-origin: bottom left;
+  animation: popover-in 280ms var(--ease-popover) both;
+}
+dialog.select-popover.is-above[open].leave {
+  animation: popover-out 185ms var(--ease-exit) both;
+}
+dialog.select-popover[open] .select-option,
+dialog.select-sheet[open] .select-option,
+dialog.conversation-model-panel[open] .conversation-option {
+  animation: sheet-item-in 300ms var(--ease-popover) both;
+}
+dialog.select-popover[open] .select-option:nth-child(1),
+dialog.select-sheet[open] .select-option:nth-child(1),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(1) { animation-delay: 18ms; }
+dialog.select-popover[open] .select-option:nth-child(2),
+dialog.select-sheet[open] .select-option:nth-child(2),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(2) { animation-delay: 38ms; }
+dialog.select-popover[open] .select-option:nth-child(3),
+dialog.select-sheet[open] .select-option:nth-child(3),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(3) { animation-delay: 58ms; }
+dialog.select-popover[open] .select-option:nth-child(4),
+dialog.select-sheet[open] .select-option:nth-child(4),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(4) { animation-delay: 78ms; }
+dialog.select-popover[open] .select-option:nth-child(5),
+dialog.select-sheet[open] .select-option:nth-child(5),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(5) { animation-delay: 98ms; }
+dialog.select-popover[open] .select-option:nth-child(n+6),
+dialog.select-sheet[open] .select-option:nth-child(n+6),
+dialog.conversation-model-panel[open] .conversation-option:nth-child(n+6) { animation-delay: 114ms; }
+.select-option-check {
+  animation: check-pop 220ms var(--ease-spring) both;
 }
 dialog.conversation-model-panel::backdrop {
   background: transparent;
@@ -369,18 +451,19 @@ dialog.conversation-model-panel::backdrop {
 
 /* Dialog Desktop Spring & Mobile Bottom Sheet + Symmetric Backdrop Fade */
 .workbench-dialog[open], .conversation-modal[open] {
-  animation: dialog-card-in 380ms var(--ease-fluid) both;
+  will-change: transform, opacity;
+  animation: dialog-card-in 340ms var(--ease-popover) both;
 }
 .workbench-dialog[open].leave, .conversation-modal[open].leave {
-  animation: dialog-card-out 240ms var(--ease-exit) both;
+  animation: dialog-card-out 215ms var(--ease-exit) both;
 }
 .workbench-dialog[open]::backdrop, .conversation-modal[open]::backdrop {
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  animation: backdrop-in 280ms var(--ease-fluid) both;
+  animation: backdrop-in 260ms var(--ease-popover) both;
 }
 .workbench-dialog[open].leave::backdrop, .conversation-modal[open].leave::backdrop {
-  animation: backdrop-out 240ms var(--ease-exit) both;
+  animation: backdrop-out 215ms var(--ease-exit) both;
 }
 
 /* Toast Symmetric Enter & Exit */
@@ -400,17 +483,20 @@ dialog.conversation-model-panel::backdrop {
     animation: toast-out-mobile 240ms var(--ease-exit) both;
   }
   .workbench-dialog[open], .conversation-modal[open], dialog.conversation-model-panel[open] {
-    animation: sheet-in 400ms var(--ease-fluid) both;
+    will-change: transform;
+    animation: sheet-in 400ms var(--ease-sheet) both;
   }
   .workbench-dialog[open].leave, .conversation-modal[open].leave, dialog.conversation-model-panel[open].leave {
-    animation: sheet-out 240ms var(--ease-exit) both;
+    animation: sheet-out 270ms cubic-bezier(0.32, 0, 0.67, 0) both;
   }
-  dialog.conversation-model-panel[open]::backdrop {
-    background: var(--scrim);
-    animation: backdrop-in 280ms var(--ease-fluid) both;
+  .workbench-dialog[open]::backdrop, .conversation-modal[open]::backdrop, dialog.conversation-model-panel[open]::backdrop {
+    background: rgba(20, 16, 38, 0.34);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    animation: backdrop-in 300ms var(--ease-sheet) both;
   }
-  dialog.conversation-model-panel[open].leave::backdrop {
-    animation: backdrop-out 240ms var(--ease-exit) both;
+  .workbench-dialog[open].leave::backdrop, .conversation-modal[open].leave::backdrop, dialog.conversation-model-panel[open].leave::backdrop {
+    animation: backdrop-out 250ms cubic-bezier(0.32, 0, 0.67, 0) both;
   }
 }
 

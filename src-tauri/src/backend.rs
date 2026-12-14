@@ -66,6 +66,7 @@ impl Backend {
         for arg in [
             node.clone().into_os_string(),
             "--enable-source-maps".into(),
+            "--use-env-proxy".into(),
             server,
         ]
         .into_iter()

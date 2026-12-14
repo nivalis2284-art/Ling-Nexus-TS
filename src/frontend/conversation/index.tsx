@@ -1,4 +1,5 @@
 import {confirmAction} from '../confirm.js';
+import { Collapse } from '../Collapse.js';
 import { EntityBadge } from '../entities.js';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowDown, Check, ChevronDown, Copy, Forward, MoreHorizontal, PanelRightOpen, Pencil, RotateCcw, Trash2, X } from 'lucide-react';
@@ -112,8 +113,10 @@ function Message({message, run, index, results, channel, state, notify, reload, 
     {message.thinking && <Thinking text={message.thinking} {...thinking} />}
     {workEvent ? <div className="conversation-work-event"><strong>{workEvent.title}</strong><span className="conversation-meta">{statusLabels[workEvent.status]}</span>{workEvent.detail && <Markdown text={workEvent.detail} onArtifact={onArtifact} />}{onOpenWork && <div><button type="button" className="conversation-secondary" onClick={() => onOpenWork(workEvent.runId)}>查看工作详情</button></div>}</div>
       : message.text && !editing ? <div className="conversation-message-text"><Markdown text={message.text} onArtifact={onArtifact} /></div> : null}
-    {editing && <form className="conversation-edit" onSubmit={event => void edit(event)}><label className="field"><span>消息正文</span><textarea autoFocus rows={4} value={text} onChange={event => setText(event.target.value)} /></label>
-      <p className="conversation-meta">重发会从这条消息继续，已发生的外部操作不会撤销，已保存的操作记录会保留。</p><div className="actions"><button className="button primary" disabled={busy}>编辑并重发</button><button className="button" type="button" onClick={() => setEditing(false)}>取消</button></div></form>}
+    <Collapse open={editing}>
+      <form className="conversation-edit collapse-pad" onSubmit={event => void edit(event)}><label className="field"><span>消息正文</span><textarea autoFocus rows={4} value={text} onChange={event => setText(event.target.value)} /></label>
+        <p className="conversation-meta">重发会从这条消息继续，已发生的外部操作不会撤销，已保存的操作记录会保留。</p><div className="actions"><button className="button primary" disabled={busy}>编辑并重发</button><button className="button" type="button" onClick={() => setEditing(false)}>取消</button></div></form>
+    </Collapse>
     {(ownCalls.length > 0 || results.length > 0) && <ToolTimeline calls={ownCalls} results={results} channel={channel} runId={run.id} />}
     {message.incomplete && <p className="conversation-meta">回复未完成。</p>}
     {usage && <p className="conversation-meta">{usage} token</p>}

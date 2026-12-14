@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run build && tsx --test test/*.test.ts src/android/bridge.test.ts",
     "test:browser": "npm run build && node --test --test-concurrency=1 test/*ui.test.mjs test/*.browser.test.mjs",
-    "start": "node --enable-source-maps dist/desktop/server.js",
+    "start": "node --enable-source-maps --use-env-proxy dist/desktop/server.js",
     "import:python": "tsx src/desktop/python-import.ts",
     "android:build": "node scripts/build-android.mjs",
     "desktop:build": "node scripts/build-desktop.mjs"

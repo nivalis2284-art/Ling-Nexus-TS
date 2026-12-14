@@ -18,6 +18,7 @@ import {Mark, Slider, useReplayMotion, useSwap, type SwapDir} from './Motion.js'
 import {SettingsBody, SettingsMenu, type Theme} from './Settings.js';
 import {PluginGrid, PluginWing, PluginToggle} from './Plugins.js';
 import {ArtifactView} from './Artifact.js';
+import {SelectOverlay} from './SelectOverlay.js';
 
 type View = 'chat' | 'works' | 'plugins' | 'settings' | 'work';
 type Route = {view: View; work?: string; section?: string; plugin?: string};
@@ -169,11 +170,20 @@ export function Workbench({host}: {host: FrontendHost}) {
       {error && <button type="button" className="button" onClick={() => void reload()}>重新连接</button>}</div>;
   }
   if (snapshot.needsOnboarding) {
-    return <main className="entity-onboarding"><EntityForm action="开始相处" submit={async input => { await channel.call('entity.create', input); await reload(); }}
-      preview={<header><Mark size={44} /><h1>欢迎来到 Ling Nexus</h1><p className="muted">给你的第一位伙伴起个名字。</p></header>} /></main>;
+    return <main className="shell entity-onboarding">
+      <div className="onboarding-card stagger-wave">
+        <EntityForm action="开始相处" submit={async input => { await channel.call('entity.create', input); await reload(); }}
+          preview={<header className="onboarding-head">
+            <span className="empty-orb onboarding-orb"><Mark size={30} /></span>
+            <h1>欢迎来到 Ling Nexus</h1>
+            <p className="muted">给你的第一位伙伴起个名字。</p>
+          </header>} />
+      </div>
+    </main>;
   }
   return <>
     <EntityWorkbench key={scope} {...{host, snapshot, error, reload, theme, setTheme, notify, dismissNotice}} />
+    <SelectOverlay />
     {displayedNotice && <div className={'workspace-toast' + (noticeLeaving ? ' is-leaving' : '')}
       role={displayedNotice.kind === 'error' ? 'alert' : 'status'} data-kind={displayedNotice.kind}>
       {displayedNotice.kind === 'error' ? <CircleHelp size={18} /> : <Check size={18} />}
@@ -231,7 +241,7 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
   const menu = compact && view === 'settings' && !route.section;
   const chat = view === 'chat' || view === 'work';
   const wing = detail && !compact ? 'plugin-detail' : chat ? drawer : undefined;
-  const {current: previousWing} = useSwap(wing, undefined, 340);
+  const {current: previousWing} = useSwap(wing, undefined, 360);
   const shownDrawer = wing ?? previousWing;
   const hasDrawer = !!wing;
   const mobileDrawing = compact && hasDrawer;
@@ -253,10 +263,10 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
   useEffect(() => { setScrolled(false); }, [view, workId, route.section, route.plugin]);
   useEffect(() => {
     if (!compact) setMobileRail(false);
-    else if (mobileRail) sidebarClose.current?.focus();
+    else if (mobileRail) sidebarClose.current?.focus({preventScroll: true});
   }, [compact, mobileRail]);
   useEffect(() => {
-    if (hasDrawer) drawerClose.current?.focus();
+    if (hasDrawer) drawerClose.current?.focus({preventScroll: true});
   }, [compact, hasDrawer]);
 
   const liveWork = snapshot?.runs.find(run => run.id === workId);
@@ -323,7 +333,7 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
   };
   const restoreFocus = (from: HTMLElement | null, to: HTMLButtonElement | null) => {
     if (from && to) requestAnimationFrame(() => {
-      if (document.activeElement === from || document.activeElement === document.body) to.focus();
+      if (document.activeElement === from || document.activeElement === document.body) to.focus({preventScroll: true});
     });
   };
   const closeDrawer = () => {
@@ -353,7 +363,12 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
         document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
         return true;
       }
-      return back();
+      if (back()) return true;
+      if (view !== 'chat') {
+        navigate('chat');
+        return true;
+      }
+      return false;
     };
     function escape(event: KeyboardEvent) {
       if (!event.defaultPrevented && event.key === 'Escape' && !document.querySelector('dialog[open]') && back()) event.preventDefault();
@@ -437,7 +452,7 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
         <div key={railSwap.current} className={'rail-mode-host ' + railSwap.motion + railStagger}>
           {railSwap.current === 'settings' ? <SettingsMenu {...menuProps} /> : <>
             <div className="rail-head">
-              <button type="button" className="brand-entity-btn entity-trigger" disabled={!entity} onClick={() => setEntityDialog('list')}
+              <button type="button" className="brand-entity-btn entity-trigger" disabled={!entity} onClick={() => { setMobileRail(false); setEntityDialog('list'); }}
                 aria-label={'切换个体，当前为 ' + entityName}>
                 <span className="brand-emblem"><Mark size={18} /></span>
                 <span className="brand-stack"><strong className="brand-word">Nexus</strong>
@@ -533,7 +548,7 @@ function EntityWorkbench({host, snapshot, error, reload, theme, setTheme, notify
             <strong className="companion-title">{{context: '上下文占用', work: '工作进度与清单', artifact: '产物预览', 'plugin-detail': '插件详情'}[shownDrawer ?? 'context']}</strong>
             <button type="button" className="icon-button" aria-label="关闭面板" ref={drawerClose} onClick={back}><X size={18} /></button>
           </div>
-          <div key={shownDrawer} className="companion-body swap-enter-fade stagger-wave">
+          <div key={shownDrawer} className={'companion-body' + (compact ? '' : ' swap-enter-fade')}>
             {shownDrawer === 'context' && <ContextPanel {...panelProps} />}
             {shownDrawer === 'work' && work && <WorkPanel {...panelProps} onOpenWork={openWork} onNewWork={() => setNewWork([])}
               onRemovingWork={removingWork} onRemovedWork={removedWork} onSettings={() => navigate('settings')} />}

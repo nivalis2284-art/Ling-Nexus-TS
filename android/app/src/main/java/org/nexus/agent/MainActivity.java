@@ -12,7 +12,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.IBinder;
+import android.view.View;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.RenderProcessGoneDetail;
@@ -51,6 +53,7 @@ public final class MainActivity extends Activity {
             + "connect-src 'self'; worker-src 'self'; frame-src 'none'; "
             + "object-src 'none'; base-uri 'none'; form-action 'none'";
     private WebView webView;
+    private FrameLayout rootContainer;
     private NativeBridge bridge;
     private FrontendPacks frontends;
     private ValueCallback<Uri[]> fileChooser;
@@ -96,6 +99,7 @@ public final class MainActivity extends Activity {
         }
         webView = new WebView(this);
         FrameLayout container = new FrameLayout(this);
+        rootContainer = container;
         container.addView(webView);
         if (Build.VERSION.SDK_INT >= 35) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -212,10 +216,38 @@ public final class MainActivity extends Activity {
         bridge = new NativeBridge(this, frontends);
         WebViewCompat.addWebMessageListener(webView, "NexusBridge", Collections.singleton(ORIGIN), bridge);
         setContentView(container);
+        applySystemBars(false);
         if (Build.VERSION.SDK_INT >= 35) container.requestApplyInsets();
         agentBound = bindService(new Intent(this, AgentService.class), agentConnection, BIND_AUTO_CREATE);
         if (!agentBound) bridge.agentDisconnected();
         webView.loadUrl(INDEX + (getIntent().getIntExtra("rendererFailures", 0) > 0 ? "?safe=1" : ""));
+    }
+
+    void applySystemBars(boolean dark) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            int bg = dark ? 0xFF262333 : 0xFFFFFFFF;
+            if (rootContainer != null) rootContainer.setBackgroundColor(bg);
+            View decor = getWindow().getDecorView();
+            decor.setBackgroundColor(bg);
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController controller = getWindow().getInsetsController();
+                if (controller != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                }
+            }
+            if (Build.VERSION.SDK_INT < 35) {
+                getWindow().setStatusBarColor(bg);
+                getWindow().setNavigationBarColor(bg);
+                if (Build.VERSION.SDK_INT < 30) {
+                    int flags = decor.getSystemUiVisibility();
+                    int lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                    decor.setSystemUiVisibility(dark ? (flags & ~lightFlags) : (flags | lightFlags));
+                }
+            }
+        });
     }
 
     @Override public void onBackPressed() {

@@ -5,8 +5,9 @@ button {border:0;background:transparent;padding:0}
   width: 100%;
   height: 100%;
   background: var(--shell-bg-grad);
-  overflow: hidden;
+  overflow: clip;
   position: relative;
+  -webkit-tap-highlight-color: transparent;
 }
 /* ==========================================================================
    LEFT NAVIGATION RAIL (Borderless Alabaster · Pure Left -> Center Navigation)
@@ -228,7 +229,7 @@ button {border:0;background:transparent;padding:0}
   border: 1px solid rgba(45, 36, 86, 0.115);
   box-shadow: var(--sheet-shadow);
   display: flex;
-  overflow: hidden;
+  overflow: clip;
   position: relative;
 }
 
@@ -606,10 +607,10 @@ button {border:0;background:transparent;padding:0}
   flex-direction: column;
   transform: translateX(0);
   opacity: 1;
-  transition: transform 400ms var(--ease-fluid), opacity 320ms var(--ease-fluid);
+  transition: transform 280ms var(--ease-fluid), opacity 260ms var(--ease-fluid);
 }
 .canvas-sheet[data-companion="closed"] .companion {
-  transform: translateX(24px);
+  transform: translateX(14px);
   opacity: 0;
 }
 .companion-head {
@@ -653,12 +654,11 @@ button {border:0;background:transparent;padding:0}
   position: absolute;
   inset: 0;
   z-index: 22;
-  background: var(--scrim);
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
+  background: rgba(20, 16, 38, 0.34);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 380ms var(--ease-fluid);
+  will-change: opacity;
+  transition: opacity 360ms var(--ease-sheet);
 }
 .mobile-scrim.visible { opacity: 1; pointer-events: auto; }
 
@@ -672,12 +672,15 @@ button {border:0;background:transparent;padding:0}
   width: min(286px, 84%);
   background: var(--shell-bg);
   box-shadow: var(--shadow-lg);
-  transform: translateX(0);
-  transition: transform 420ms var(--ease-fluid);
+  will-change: transform;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  transition: transform 400ms var(--ease-sheet), box-shadow 280ms ease;
 }
 .shell[data-compact="true"][data-rail="closed"] .rail-shell {
   width: min(286px, 84%);
-  transform: translateX(-105%);
+  transform: translate3d(-104%, 0, 0);
 }
 .shell[data-compact="true"] .rail { width: 100%; transform: none !important; opacity: 1 !important; }
 .shell[data-compact="true"] .companion-shell {
@@ -687,16 +690,20 @@ button {border:0;background:transparent;padding:0}
   right: 0;
   width: min(368px, 94%) !important;
   box-shadow: var(--shadow-lg);
-  transform: translateX(0);
-  transition: transform 420ms var(--ease-fluid);
+  will-change: transform;
+  contain: layout style paint;
+  backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  transition: transform 400ms var(--ease-sheet), box-shadow 280ms ease;
 }
 .shell[data-compact="true"] .canvas-sheet[data-companion="closed"] .companion-shell {
   width: min(368px, 94%) !important;
-  transform: translateX(105%);
+  transform: translate3d(104%, 0, 0);
 }
 .shell[data-compact="true"] .companion { min-width: 0; transform: none !important; opacity: 1 !important; }
-.shell[data-compact="true"] .canvas-header { padding-inline: 12px; }
-.shell[data-compact="true"] .view-scroll { padding: 18px 14px 24px; }
+.shell[data-compact="true"] .canvas-header { padding-inline: 12px; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.shell[data-compact="true"] .ctx-ring-btn { width: 36px; height: 36px; padding: 0; justify-content: center; gap: 0; }
+.shell[data-compact="true"] .view-scroll { padding: 18px 14px 24px; scrollbar-gutter: auto; }
 .shell[data-compact="true"] .wc-grid,
 .shell[data-compact="true"] .wc-kpis,
 .shell[data-compact="true"] .starter-grid { grid-template-columns: 1fr; }

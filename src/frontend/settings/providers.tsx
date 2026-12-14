@@ -1,8 +1,8 @@
 import {confirmAction} from '../confirm.js';
+import { Collapse } from '../Collapse.js';
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ChevronDown,
-  ChevronUp,
   FlaskConical,
   ListRestart,
   Pencil,
@@ -95,20 +95,21 @@ function ModelChoices({
   onSelect: (model: string) => void;
   selected?: string;
 }) {
-  if (!models.length) return null;
   return (
-    <div>
-      <p className="muted">选择已获取的模型 ID</p>
-      <ul className="settings-model-results">
-        {models.map((id) => (
-          <li key={id}>
-            <button className="button" type="button" aria-pressed={selected === undefined ? undefined : selected === id} onClick={() => onSelect(id)}>
-              {id}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Collapse open={models.length > 0}>
+      <div className="collapse-pad">
+        <p className="muted">选择已获取的模型 ID</p>
+        <ul className="settings-model-results">
+          {models.map((id) => (
+            <li key={id}>
+              <button className="button" type="button" aria-pressed={selected === undefined ? undefined : selected === id} onClick={() => onSelect(id)}>
+                {id}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Collapse>
   );
 }
 
@@ -148,8 +149,11 @@ function ConnectionActions({
     try {
       const result = await props.host.channel.call<unknown>(action, input, controller.signal);
       if (sequence !== current.current.sequence || current.current.key !== connectionKey || controller.signal.aborted) return;
-      if (action === "provider.test") props.notify("连接测试成功。", "success");
-      else {
+      if (action === "provider.test") {
+        const note = result && typeof result === "object" && "note" in result && typeof result.note === "string"
+          ? result.note : "连接测试成功。";
+        props.notify(note, "success");
+      } else {
         const models = modelIds(result);
         onModels(models);
         props.notify(
@@ -590,18 +594,18 @@ function ModelEditor({
       </div>
       <ModelChoices models={availableModels} onSelect={setModel} />
       {kind === "model" && (
-        <>
+        <div className="collapse-group">
           <button
             type="button"
             className="settings-disclosure"
             aria-expanded={advanced}
             onClick={() => setAdvanced(!advanced)}
           >
-            {advanced ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            <ChevronDown size={16} className="chev" />
             高级设置
           </button>
-          {advanced && (
-            <div className="settings-form">
+          <Collapse open={advanced}>
+            <div className="settings-form collapse-pad">
               <div className="fields">
                 <Field label="上下文窗口（token）">
                   <input
@@ -718,8 +722,8 @@ function ModelEditor({
                 )}
               </div>
             </div>
-          )}
-        </>
+          </Collapse>
+        </div>
       )}
       <div className="actions">
         <button className="button primary" type="submit" disabled={busy || disabled}>
@@ -781,18 +785,20 @@ function ProviderCard({
           删除
         </button>
       </div>
-      {editing && (
-        <ProviderEditor
-          props={props}
-          provider={provider}
-          onClose={() => setEditing(false)}
-          availableModels={availableModels}
-          onSaved={(models, initialModel) => {
-            setAvailableModels(models);
-            if (initialModel) setEditor({kind: "model", initialModel});
-          }}
-        />
-      )}
+      <Collapse open={editing}>
+        <div className="collapse-pad">
+          <ProviderEditor
+            props={props}
+            provider={provider}
+            onClose={() => setEditing(false)}
+            availableModels={availableModels}
+            onSaved={(models, initialModel) => {
+              setAvailableModels(models);
+              if (initialModel) setEditor({kind: "model", initialModel});
+            }}
+          />
+        </div>
+      </Collapse>
       {!editing && (
         <>
           <ConnectionActions
@@ -876,19 +882,23 @@ function ProviderCard({
             ) : (
               <p className="muted">尚未添加{title}。</p>
             )}
-            {editor?.kind === kind && (
-              <ModelEditor
-                key={`${provider.protocol}:${kind}:${editor.profile?.id ?? "new"}:${editor.initialModel ?? ""}`}
-                props={props}
-                provider={provider}
-                kind={kind}
-                profile={editor.profile}
-                initialModel={editor.initialModel}
-                availableModels={availableModels}
-                onClose={() => setEditor(undefined)}
-                disabled={editing}
-              />
-            )}
+            <Collapse open={editor?.kind === kind}>
+              {editor?.kind === kind && (
+                <div className="collapse-pad">
+                  <ModelEditor
+                    key={`${provider.protocol}:${kind}:${editor.profile?.id ?? "new"}:${editor.initialModel ?? ""}`}
+                    props={props}
+                    provider={provider}
+                    kind={kind}
+                    profile={editor.profile}
+                    initialModel={editor.initialModel}
+                    availableModels={availableModels}
+                    onClose={() => setEditor(undefined)}
+                    disabled={editing}
+                  />
+                </div>
+              )}
+            </Collapse>
           </div>
         );
       })}</div>
@@ -922,20 +932,25 @@ export function Providers(props: PanelProps) {
         title="提供商与模型"
         description="同一提供商的模型共用接口地址和 API Key。"
       >
-        {creating ? (
-          <ProviderEditor props={props} onClose={() => setCreating(false)} />
-        ) : (
-          <div>
-            <button
-              className="button"
-              type="button"
-              onClick={() => setCreating(true)}
-            >
-              <Plus size={16} />
-              添加提供商
-            </button>
-          </div>
-        )}
+        <div className="collapse-group">
+          {!creating && (
+            <div>
+              <button
+                className="button primary"
+                type="button"
+                onClick={() => setCreating(true)}
+              >
+                <Plus size={16} />
+                添加提供商
+              </button>
+            </div>
+          )}
+          <Collapse open={creating}>
+            <div className="collapse-pad">
+              <ProviderEditor props={props} onClose={() => setCreating(false)} />
+            </div>
+          </Collapse>
+        </div>
       </Section>
       {props.state.providers.map((provider) => (
         <ProviderCard key={provider.id} props={props} provider={provider} />

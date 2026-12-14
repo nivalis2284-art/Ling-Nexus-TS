@@ -1,4 +1,4 @@
-html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
+html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden; overflow:clip }
 ::-webkit-scrollbar {width:6px;height:6px}
 ::-webkit-scrollbar-thumb {background:var(--line-strong);border-radius:8px}
 .truncate {min-width:0; overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -78,6 +78,8 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
 .companion {min-width:0}
 .companion-body {display:block;min-width:0;overflow-wrap:anywhere}
 .companion-body .context-panel {padding:0}
+.companion-body .context-panel > .context-section-heading:first-child h3 {display:none}
+.companion-body .context-panel > .context-section-heading:first-child {align-items:center}
 .companion-body .context-switch {background:var(--canvas-well);border-color:var(--line);border-radius:var(--r-md);padding:3px}
 .companion-body .context-switch button {min-height:30px;font-size:12.5px;font-weight:530;border-radius:7px;transition:background var(--dur-fast) ease,color var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
 .companion-body .context-switch button[aria-pressed='true'] {background:var(--canvas);color:var(--iris-700);font-weight:600;box-shadow:var(--shadow-xs)}
@@ -89,6 +91,10 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
 .settings-notice {background:var(--iris-50);border-color:var(--iris-200);color:var(--ink-2)}
 .settings-notice svg {color:var(--iris-600)}
 .settings-inset {background:var(--canvas-tint);border-color:var(--line-subtle);border-radius:var(--r-md)}
+.settings-input-action:has(> .icon-button) {flex-wrap:nowrap;align-items:end}
+.settings-input-action > .icon-button {border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--surface);width:36px;height:36px;min-height:36px}
+.settings-input-action > .icon-button:hover:not(:disabled) {border-color:var(--iris-300);background:var(--iris-50);color:var(--iris-700)}
+.conversation-model-list > div {display:grid;gap:12px;justify-items:start}
 .settings-disclosure {padding:6px 10px;border-radius:var(--r-sm);transition:background var(--dur-fast) ease}
 .settings-disclosure:hover {background:var(--canvas-subtle)}
 .entity-onboarding .entity-preview .entity-badge {display:none}
@@ -109,17 +115,21 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
   :root {--card-padding:15px;--inner-gap:12px;--card-gap:14px}
   .shell[data-compact] .canvas-header,.companion-head {height:calc(var(--header-h) + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
   .shell[data-compact] .rail {padding-top:calc(12px + env(safe-area-inset-top));padding-bottom:calc(12px + env(safe-area-inset-bottom))}
-  .shell[data-compact] .view-scroll,.conversation-scroll {padding:18px 14px calc(24px + env(safe-area-inset-bottom))}
+  .shell[data-compact] .view-scroll,.conversation-scroll {padding:18px 14px calc(24px + env(safe-area-inset-bottom));scrollbar-gutter:auto}
   .shell[data-compact] .companion-shell {max-width:100%;padding-bottom:env(safe-area-inset-bottom)}
-  .conversation-composer-wrap {padding:6px 20px max(env(safe-area-inset-bottom),12px) 14px}
+  .conversation-composer-wrap {padding:6px 14px max(env(safe-area-inset-bottom),12px)}
   .fields,.settings-grid {grid-template-columns:1fr}
+  .settings-inset {padding:14px 12px}
+  .settings-item.settings-between {flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+  .settings-item.settings-between > .button.plain {padding-inline:0;text-align:left;justify-content:flex-start}
   .header-attention-btn {white-space:nowrap}
   .toolbar-status {font-size:11px;white-space:nowrap}
   .workspace-toast {position:fixed;top:calc(var(--header-h) + 8px + env(safe-area-inset-top));left:50%;right:auto;bottom:auto;transform:translateX(-50%);width:max-content;max-width:92vw}
-  dialog[open] {inset:auto 0 0!important;margin:auto 0 0!important;width:100%!important;max-width:none!important;max-height:90dvh!important;border-radius:22px 22px 0 0!important;padding-bottom:max(16px,env(safe-area-inset-bottom))}
-  dialog[open]::before {content:"";display:block;width:38px;height:4px;border-radius:4px;background:var(--line-strong);margin:8px auto 12px;flex:none}
+  dialog[open] {inset:auto 0 0!important;margin:auto 0 0!important;width:100%!important;max-width:none!important;max-height:90dvh!important;border-radius:22px 22px 0 0!important;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  dialog[open]::before {content:"";display:block;width:38px;height:4px;border-radius:4px;background:var(--line-strong);margin:10px auto 6px;flex:none}
   .plugin-detail .seg-bar button {font-size:12px}
-  .workbench-dialog-inner {padding:14px}
+  .workbench-dialog-inner {padding:8px 18px 12px}
+  .conversation-model-panel-inner {padding:4px 18px 8px}
 }
 :root[data-theme=dark] {
   color-scheme:dark;--shell-bg:#181520;--shell-bg-grad:var(--shell-bg);--shell-active:#353044;--canvas:#262333;
@@ -141,7 +151,7 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
 .conversation-composer-bar {flex-wrap:wrap;row-gap:6px}
 .conversation-model-trigger {width:100%}
 .conversation-composer-bar > .button {white-space:nowrap}
-.shell[data-compact][data-rail=closed] .rail-shell,.shell[data-compact] .canvas-sheet[data-companion=closed] .companion-shell {box-shadow:none;transition-duration:340ms}
+.shell[data-compact][data-rail=closed] .rail-shell,.shell[data-compact] .canvas-sheet[data-companion=closed] .companion-shell {box-shadow:none;transition-duration:320ms}
 @media(max-width:680px){
   .conversation-undo-wrap {padding:0 14px}
   .conversation-undo-bar {flex-wrap:wrap;gap:8px;padding:8px 12px}
@@ -156,8 +166,12 @@ html,body,#app,.workbench { height:100%; height:100dvh; overflow:hidden }
   .conversation-composer-bar .conversation-send {flex:none;width:36px;height:36px}
 }
 
-.entity-onboarding {height:100dvh;overflow:auto;background:var(--shell-bg);padding-block:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-bottom))}
-.entity-onboarding .entity-form {box-shadow:var(--sheet-shadow);margin:auto}
+.entity-onboarding {background:radial-gradient(ellipse 75% 48% at 50% 0%, rgba(123, 102, 238, 0.11), transparent 72%), var(--shell-bg)}
+.entity-onboarding .entity-form {box-shadow:none;margin:0;padding:0;border:0;background:transparent;width:100%}
+.entity-dialog-stage .entity-live-pill {margin-bottom:2px}
+@media(max-width:600px){
+  .onboarding-card {padding:24px 20px 22px;border-radius:var(--r-lg)}
+}
 .env-pill {min-width:0;overflow-wrap:anywhere}
 .notification-trigger {position:relative}
 .settings-navigation button.rail-item {background:transparent}

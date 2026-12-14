@@ -1,5 +1,11 @@
 export class GatewayError extends Error {
-  constructor(message: string, readonly retryable = false, readonly retryAfterMs?: number, readonly contextOverflow = false) {
+  constructor(
+    message: string,
+    readonly retryable = false,
+    readonly retryAfterMs?: number,
+    readonly contextOverflow = false,
+    readonly status?: number,
+  ) {
     super(message);
     this.name = 'GatewayError';
   }

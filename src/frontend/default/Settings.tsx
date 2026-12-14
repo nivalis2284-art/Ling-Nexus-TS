@@ -1,5 +1,6 @@
 import {useRef, useState} from 'react';
 import {ArrowLeft, Boxes, ChevronRight, Database, Folder, Monitor, Plug, Server, Shield, SlidersHorizontal, PanelLeft} from 'lucide-react';
+import manifest from '../../../package.json' with {type: 'json'};
 import {Providers} from '../settings/providers.js';
 import {RuntimeSettings, PermissionRules, Projects} from '../settings/runtime.js';
 import {McpSettings, Skills} from '../settings/integrations.js';
@@ -27,7 +28,7 @@ function UpdateCard({props, mobile}: {props: PanelProps; mobile?: boolean}) {
   return <div className={'rail-update-card' + (mobile ? ' is-mobile' : '')}>
     <div className="rail-update-meta">
       <span className="rail-update-brand"><Mark size={mobile ? 18 : 17} /><strong>Ling Nexus</strong></span>
-      <span className="rail-update-ver">v0.1.0</span>
+      <span className="rail-update-ver">v{manifest.version}</span>
     </div>
     <UpdateButton channel={props.host.channel} />
   </div>;

@@ -310,3 +310,62 @@ test('saved credentials can be read on demand and a provider can save multiple m
   assert.equal(await channel.call('provider.secret', provider), 'owner-model-key');
   assert(!JSON.stringify(await channel.call('snapshot')).includes('owner-model-key'));
 });
+
+test('provider.test falls back to zero-token endpoint probe when /models returns 404 and fetchModels explains clearly', async t => {
+  const calls: {url: string; method?: string; auth: string | null}[] = [];
+  const fetcher: typeof fetch = async (url, init) => {
+    const auth = new Headers(init?.headers).get('authorization');
+    calls.push({url: String(url), method: init?.method, auth});
+    if (String(url).endsWith('/models')) return new Response('Not Found', {status: 404, statusText: 'Not Found'});
+    if (auth !== 'Bearer valid-ark-key') return new Response('bad key wrong-ark-key', {status: 401, statusText: 'Unauthorized'});
+    return new Response(JSON.stringify({error: {message: 'missing model'}}), {status: 400, statusText: 'Bad Request'});
+  };
+  const nexus = new Nexus({platform: 'android', store: new Memory(), secrets: new Memory(), fetcher});
+  t.after(() => nexus.close());
+  await nexus.start();
+  const channel = nexus.channel();
+
+  const ok = await channel.call<{success: boolean; note?: string}>('provider.test', {provider: {
+    protocol: 'openai_chat_completions', baseUrl: 'https://ark.example/api/v3', apiKey: 'valid-ark-key',
+  }});
+  assert.equal(ok.success, true);
+  assert.match(ok.note ?? '', /未提供模型列表接口/);
+  assert.deepEqual(calls.map(item => [item.method, item.url]), [
+    ['GET', 'https://ark.example/api/v3/models'],
+    ['POST', 'https://ark.example/api/v3/chat/completions'],
+  ]);
+
+  await assert.rejects(channel.call('provider.test', {provider: {
+    protocol: 'openai_chat_completions', baseUrl: 'https://ark.example/api/v3', apiKey: 'wrong-ark-key',
+  }}), error => error instanceof Error && /401/.test(error.message) && !error.message.includes('wrong-ark-key'));
+
+  await assert.rejects(channel.call('provider.fetchModels', {provider: {
+    protocol: 'openai_chat_completions', baseUrl: 'https://ark.example/api/v3', apiKey: 'valid-ark-key',
+  }}), /未提供模型列表接口（HTTP 404）/);
+});
+
+test('fetchModels accepts alternate model list shapes and surfaces HTTP 200 error envelopes', async () => {
+  const alt = new ModelGateway(async () => Response.json({
+    models: [{name: 'models/gemini-2.5-flash'}, {model: 'deepseek-r1'}, {id: ''}, {id: 'gpt-5'}],
+  }));
+  assert.deepEqual(await alt.fetchModels({protocol: 'openai_chat_completions', baseUrl: 'https://alt.test/v1'}, ''),
+    ['gemini-2.5-flash', 'deepseek-r1', 'gpt-5']);
+
+  const bare = new ModelGateway(async () => Response.json(['m-1', {id: 'm-2'}]));
+  assert.deepEqual(await bare.fetchModels({protocol: 'openai_chat_completions', baseUrl: 'https://bare.test/v1'}, ''),
+    ['m-1', 'm-2']);
+
+  const envelope = new ModelGateway(async () => Response.json({code: 1001, msg: 'Header中未收到Authorization参数', success: false}));
+  await assert.rejects(envelope.fetchModels({protocol: 'openai_chat_completions', baseUrl: 'https://err.test/v1'}, ''), /Authorization/);
+
+  // Fallback zero-token probe must also reject HTTP 200 error envelopes and HTTP 400 auth errors.
+  const fallbackEnvelope = new ModelGateway(async url => String(url).endsWith('/models')
+    ? new Response('Not Found', {status: 404})
+    : Response.json({code: 1001, msg: 'Header中未收到Authorization参数', success: false}));
+  await assert.rejects(fallbackEnvelope.testConnection({protocol: 'openai_chat_completions', baseUrl: 'https://err.test/v1'}, ''), /Authorization/);
+
+  const fallbackBadKey = new ModelGateway(async url => String(url).endsWith('/models')
+    ? new Response('Not Found', {status: 404})
+    : Response.json({error: {status: 'INVALID_ARGUMENT', message: 'API_KEY_INVALID'}}, {status: 400}));
+  await assert.rejects(fallbackBadKey.testConnection({protocol: 'openai_chat_completions', baseUrl: 'https://err.test/v1'}, 'bad-key'), /400.*API_KEY_INVALID/);
+});

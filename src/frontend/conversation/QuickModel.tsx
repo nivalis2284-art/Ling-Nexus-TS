@@ -19,6 +19,7 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
+  const [below, setBelow] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDialogElement>(null);
   const dismiss = () => dismissDialog(panel.current, () => setOpen(false));
@@ -50,9 +51,11 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
       const left = Math.max(16, Math.min(preferredLeft, window.innerWidth - panelW - 16));
       if (rect.top > window.innerHeight / 2) {
         const above = Math.min(rect.top, composerTop);
+        setBelow(false);
         setPosition({left, bottom: window.innerHeight - above + 8, top: 'auto', maxHeight: Math.max(80, above - 24)});
       } else {
         const top = rect.bottom + 8;
+        setBelow(true);
         setPosition({left, top, bottom: 'auto', maxHeight: Math.max(80, composerTop - top - 8)});
       }
     }
@@ -73,9 +76,9 @@ export function ModelSelector({channel, state, notify, reload, run, onSettings}:
     <button ref={trigger} type="button" className="conversation-model-trigger" aria-expanded={open} aria-label="选择模型和思考强度" onClick={toggle}>
       <Cpu size={15} /><span>{model?.label || model?.model || '选择模型'}</span>
       {available.length > 0 && <span className="conversation-model-effort">{effort === null ? '接口决定' : effort ? efforts[effort] ?? effort : '默认'}</span>}
-      <ChevronDown size={14} />
+      <ChevronDown size={14} className="chev" />
     </button>
-    {open && <dialog ref={panel} className="conversation-popover conversation-model-panel" style={position} aria-label="模型和思考强度" aria-modal="true"
+    {open && <dialog ref={panel} className={'conversation-popover conversation-model-panel' + (below ? ' is-below' : '')} style={position} aria-label="模型和思考强度" aria-modal="true"
       onKeyDown={event => {if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); dismiss();}}}
       onCancel={event => {event.preventDefault(); dismiss();}}
       onClick={event => {

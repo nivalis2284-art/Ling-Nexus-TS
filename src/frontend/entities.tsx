@@ -1,10 +1,11 @@
 import { useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Asterisk, ChevronDown } from 'lucide-react';
 import type { EntityProfile } from '../core/types.js';
+import { Collapse } from './Collapse.js';
 
 const colors = [
-  ['松绿', '#5e8275'], ['雾蓝', '#657d9e'], ['丁香', '#817095'],
-  ['陶粉', '#a36e79'], ['琥珀', '#96794e'], ['石灰', '#747e88'],
+  ['鸢尾紫', '#7B66EE'], ['雾蓝', '#396EC4'], ['松绿', '#147A57'],
+  ['丁香', '#8E69D6'], ['陶粉', '#C45372'], ['琥珀', '#C27816'],
 ] as const;
 
 type Naming = {name: string; color: string; persona?: string};
@@ -28,22 +29,31 @@ export function EntityForm({initial, action, submit, preview}: {
   const [name, setName] = useState(initial?.name ?? '');
   const [color, setColor] = useState<string>(initial?.color ?? colors[0][1]);
   const [persona, setPersona] = useState('');
+  const [personaOpen, setPersonaOpen] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const length = [...name.trim()].length;
+  const trimmed = name.trim();
+  const length = [...trimmed].length;
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy || !length || length > 40) return;
     setBusy(true);
     setError('');
-    try { await submit({name: name.trim(), color, ...(initial ? {} : {persona: persona.trim()})}); }
-    catch (error) { setError(error instanceof Error ? error.message : String(error)); }
+    try { await submit({name: trimmed, color, ...(initial ? {} : {persona: persona.trim()})}); }
+    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
     finally { setBusy(false); }
   }
 
   return <form className="entity-form" onSubmit={event => void save(event)}>
-    <div className="entity-preview"><EntityBadge name={name} color={color} />{preview}</div>
+    <div className="entity-preview">
+      <EntityBadge name={name} color={color} />
+      {preview}
+      <div className="entity-live-pill" style={{'--entity-color': color} as CSSProperties} aria-hidden="true">
+        <span className="entity-color-dot" />
+        <span className="entity-live-name truncate">{trimmed || '未命名伙伴'}</span>
+      </div>
+    </div>
     <label className="field"><span>个体名称</span>
       <input disabled={busy} value={name} required autoFocus placeholder="例如：灵" onChange={event => setName(event.target.value)}
         onKeyDown={event => {
@@ -54,15 +64,24 @@ export function EntityForm({initial, action, submit, preview}: {
         }} />
     </label>
     <fieldset className="entity-colors" disabled={busy}><legend>标识色</legend>
-      {colors.map(([label, value]) => <label key={value} title={label}>
-        <input type="radio" name="entity-color" value={value} checked={color === value} onChange={() => setColor(value)} />
-        <span style={{backgroundColor: value}} /><span className="sr-only">{label}</span>
-      </label>)}
+      <div className="entity-color-row">
+        {colors.map(([label, value]) => <label key={value} title={label}>
+          <input type="radio" name="entity-color" value={value} checked={color === value} onChange={() => setColor(value)} />
+          <span className="entity-swatch" style={{backgroundColor: value}} /><span className="sr-only">{label}</span>
+        </label>)}
+      </div>
     </fieldset>
-    {!initial && <details className="entity-persona">
-      <summary>补充性格或初见约定（可选）</summary>
-      <textarea className="text-input" disabled={busy} rows={3} aria-label="初见约定" value={persona} onChange={event => setPersona(event.target.value)} />
-    </details>}
+    {!initial && <div className="entity-persona collapse-group">
+      <button type="button" className="entity-persona-toggle" aria-expanded={personaOpen} onClick={() => setPersonaOpen(v => !v)}>
+        <span>补充性格或初见约定（可选）</span>
+        <ChevronDown size={15} className="chev" />
+      </button>
+      <Collapse open={personaOpen}>
+        <div className="entity-persona-body">
+          <textarea className="text-input" disabled={busy} rows={3} aria-label="初见约定" placeholder="例如：称呼方式、回答风格，或你们之间的约定…" value={persona} onChange={event => setPersona(event.target.value)} />
+        </div>
+      </Collapse>
+    </div>}
     {(error || length > 40) && <p className="error-text" role="alert">{length > 40 ? '名称最多 40 个字符。' : error}</p>}
     <div className="actions entity-actions"><button type="submit" className="button primary" disabled={busy || !length || length > 40}>{busy ? '正在保存…' : action}</button></div>
   </form>;

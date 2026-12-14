@@ -12,7 +12,10 @@ export function dismissDialog(node: HTMLDialogElement | null, close?: () => void
   if (!close || !node || node.classList.contains('leave')) return;
   if (!document.querySelector('.shell') || matchMedia('(prefers-reduced-motion: reduce)').matches) return close();
   node.classList.add('leave');
-  setTimeout(() => { if (node.isConnected) close(); }, 240);
+  const isMobile = matchMedia('(max-width: 860px)').matches;
+  const isPopover = !isMobile && (node.classList.contains('select-popover') || node.classList.contains('conversation-model-panel'));
+  const waitMs = isMobile ? 280 : isPopover ? 195 : 225;
+  setTimeout(() => { if (node.isConnected) close(); }, waitMs);
 }
 
 export function Dialog({title, close, children}: {title: string; close?: () => void; children: ReactNode}) {

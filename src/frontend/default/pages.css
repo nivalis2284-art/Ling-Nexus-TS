@@ -78,11 +78,11 @@
   color: var(--ink-2);
   flex: none;
 }
-.rail-update-card > button {
+.rail-update-card > button.button {
   width: 100%;
-  min-height: 32px;
-  height: 32px;
-  padding: 0 10px;
+  min-height: 34px;
+  height: 34px;
+  padding: 0 12px;
   justify-content: center;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
@@ -92,15 +92,16 @@
   font-weight: 540;
   box-shadow: var(--shadow-xs);
 }
-.rail-update-card > button:hover:not(:disabled) {
+.rail-update-card > button.button:hover:not(:disabled) {
   background: var(--iris-50);
   border-color: var(--iris-300);
   color: var(--iris-700);
 }
-.rail-update-card.is-mobile > button {
-  min-height: 36px;
-  height: 36px;
+.rail-update-card.is-mobile > button.button {
+  min-height: 38px;
+  height: 38px;
   font-size: 13px;
+  border-radius: var(--r-md);
 }
 
 .rail-sub-cta {

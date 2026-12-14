@@ -39,7 +39,7 @@ export function confirmAction(message: string): boolean | Promise<boolean> {
         if (dialog.open) dialog.close();
         dialog.remove();
         resolve(result);
-      }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+      }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : matchMedia('(max-width: 860px)').matches ? 280 : 225);
     }
 
     closeBtn.onclick = () => finish(false);
